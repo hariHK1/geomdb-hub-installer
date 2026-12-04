@@ -983,6 +983,14 @@ fn_deploy() {
       else
         docker compose up -d --no-deps nginx && ok "Nginx started."
       fi
+      # Sertifikat Let's Encrypt yang terbit sebelum cron perpanjangan ada ikut mendapat cron, tanpa harus
+      # menjalankan menu 8 → 2 dulu. Dilewati bila cron sudah terpasang.
+      if _ssl_le_dipakai && ! crontab -l 2>/dev/null | grep -q "# geomdb-ssl-renew"; then
+        if ! _ssl_cron_bila_le; then
+          warn "Sertifikat Let's Encrypt ini tidak dipegang certbot Docker (mis. diterbitkan certbot di host) — tidak diperpanjang otomatis."
+          info "Terbitkan ulang sekali lewat menu 8 → Let's Encrypt HTTP agar perpanjangan otomatis aktif."
+        fi
+      fi
     else
       warn "Nginx dan Certbot dilewati."
       info "Jalankan menu 'Konfigurasi SSL' jika ingin mengaktifkan Nginx nanti."
@@ -1396,7 +1404,7 @@ _ssl_letsencrypt_http() {
   _ssl_dhparam
   _ssl_nginx_reload
   ok "Let's Encrypt HTTP selesai. Sertifikat berlaku 90 hari."
-  _ssl_pasang_cron_renew
+  _ssl_cron_bila_le || warn "Sertifikat diterbitkan certbot di host — perpanjangan otomatis tidak dipasang; perpanjang lewat menu 8 → 2 sebelum 90 hari."
 }
 
 # Perpanjangan otomatis Let's Encrypt (cron harian). certbot hanya memperpanjang sertifikat yang sisa masa
@@ -1410,6 +1418,26 @@ _ssl_pasang_cron_renew() {
   ( crontab -l 2>/dev/null | grep -v "# geomdb-ssl-renew"; echo "$baris" ) | crontab - \
     && ok "Perpanjangan otomatis Let's Encrypt terpasang (cron harian 03:17)." \
     || warn "Gagal memasang cron perpanjangan — perpanjang manual lewat menu 8 → 2 sebelum 90 hari."
+}
+
+# Sertifikat yang sedang disajikan nginx diterbitkan Let's Encrypt?
+_ssl_le_dipakai() {
+  openssl x509 -noout -issuer -in "$CERTS_DIR/cert.pem" 2>/dev/null | grep -qi "let's encrypt"
+}
+
+# Pasang cron perpanjangan hanya bila certbot Docker memegang sertifikat webroot (HTTP) — hanya itu yang bisa
+# diperpanjang cron ini tanpa interaksi. Sertifikat dari certbot di host (cara sebelum v1.1.42), wildcard
+# (DNS), atau komersial tidak mendapat cron yang akan gagal setiap hari. Image certbot yang belum pernah
+# ditarik berarti certbot Docker belum pernah dipakai di server ini — tidak ditarik hanya untuk memeriksa.
+_ssl_cron_bila_le() {
+  local img; img="$(_compose_image certbot)"
+  if [[ -n "$img" ]] && docker image inspect "$img" &>/dev/null \
+     && docker compose --profile certbot run --rm --no-deps --entrypoint sh certbot -c \
+          'grep -qs "^authenticator = webroot" /etc/letsencrypt/renewal/*.conf' </dev/null &>/dev/null; then
+    _ssl_pasang_cron_renew
+    return 0
+  fi
+  return 1
 }
 
 # ── 7c. Let's Encrypt — DNS challenge (wildcard, gratis) ─────────────────────
@@ -1591,7 +1619,7 @@ _ssl_renew() {
   # tetap disajikan walau sudah diperpanjang.
   [[ -n "$domain" ]] && _ssl_copy_le_certs "$domain"
   _ssl_nginx_reload
-  _ssl_pasang_cron_renew
+  _ssl_cron_bila_le || info "Perpanjangan otomatis hanya untuk sertifikat Let's Encrypt HTTP yang diterbitkan lewat menu 8 — sertifikat ini tetap diperpanjang lewat menu 8 → 2."
 }
 
 # ── 7f. Konfigurasi WAF ───────────────────────────────────────────────────────
