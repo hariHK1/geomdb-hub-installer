@@ -764,9 +764,10 @@ perbarui_ekstensi_postgis() {
 
 # Backup otomatis sebelum deploy: dibuat sebelum container postgres diganti image baru, ekstensi PostGIS
 # diperbarui, dan migrasi dijalankan, sehingga deploy yang gagal bisa dipulihkan lewat menu Backup & Restore.
+# Operator ditanya lebih dulu (bawaan ya: Enter atau input kosong tetap membuat backup; "n" melewatinya).
 # Disimpan di BACKUP_DIR (sama dengan menu backup) sebagai geomdb_hub_pra-deploy_<waktu>.sql.gz dan tidak
 # dihapus otomatis (kecuali oleh crontab backup harian, setelah 30 hari).
-# Kembalian: 0 = backup dibuat, tidak diperlukan, atau pengguna memilih lanjut tanpa backup; 1 = batalkan
+# Kembalian: 0 = backup dibuat, tidak diperlukan, dilewati, atau pengguna memilih lanjut tanpa backup; 1 = batalkan
 # deploy; 2 = container postgres belum berjalan — panggil lagi setelah postgres siap.
 _backup_sebelum_deploy() {
   local cid
@@ -788,6 +789,12 @@ _backup_sebelum_deploy() {
     "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'spatial_ref_sys'" </dev/null 2>/dev/null | tr -d '[:space:]' || true)
   if [[ "$jml_tabel" == "0" ]]; then
     info "Database masih kosong — backup sebelum deploy dilewati."
+    return 0
+  fi
+  local _jawab=""
+  read -rp "  Backup database sebelum deploy? (Y/n): " _jawab || true
+  if [[ "${_jawab,,}" == n* ]]; then
+    warn "Backup dilewati. Deploy tetap mengganti image database dan menjalankan migrasi — bila gagal, tidak ada backup untuk memulihkannya."
     return 0
   fi
 

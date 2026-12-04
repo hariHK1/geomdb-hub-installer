@@ -1114,7 +1114,7 @@ Fitur tambahan di halaman backup:
 | Data | Lokasi | Frekuensi Rekomendasi |
 | ---- | ------ | --------------------- |
 | Database PostgreSQL | Volume Docker `postgres_data` | Harian (otomatis via cron) |
-| Database sebelum deploy | `BACKUP_DIR` (bawaan `/backup/geomdb`), `geomdb_hub_pra-deploy_*.sql.gz` | Otomatis tiap deploy (menu 4) |
+| Database sebelum deploy | `BACKUP_DIR` (bawaan `/backup/geomdb`), `geomdb_hub_pra-deploy_*.sql.gz` | Tiap deploy (menu 4 bertanya; bawaan ya) |
 | File PDF QC/QE/QA | MinIO bucket `geomdb-hub` | Mingguan (sync ke storage eksternal) |
 | Konfigurasi `.env` | Server filesystem | Setiap perubahan konfigurasi |
 | Sertifikat PKI sistem | `SYSTEM_CERT_P12_PATH` | Saat perpanjangan sertifikat |
