@@ -205,6 +205,12 @@ _compose_image() {
   ' "${2:-docker-compose.yml}"
 }
 
+# Container nginx (compose) sedang berjalan? Jangan grep "running" dari `docker compose ps`: Compose versi
+# baru menulis STATUS "Up …", sehingga grep itu selalu gagal — reload SSL & pilihan certbot ikut keliru.
+_nginx_jalan() {
+  [[ "$(docker inspect -f '{{.State.Running}}' "$(docker compose ps -q nginx 2>/dev/null)" 2>/dev/null)" == true ]]
+}
+
 # Cetak (satu per baris) image yang belum ada di cache Docker lokal.
 _image_hilang() {
   local img
@@ -215,7 +221,7 @@ _image_hilang() {
 # Urutan: cache lokal → bundle infra *.tar.gz → instruksi manual / pull.
 _ensure_infra_images() {
   local infra_images=() svc img
-  for svc in postgres minio redis pycsw; do
+  for svc in postgres minio redis pycsw nginx; do
     img="$(_compose_image "$svc")"
     if [[ -z "$img" ]]; then
       err "Image layanan '${svc}' tidak terbaca dari docker-compose.yml."
@@ -288,7 +294,7 @@ _ensure_infra_images() {
   read -rp "  Pull image infra sekarang via internet? [Y/n]: " _pull_infra
   if [[ ! "${_pull_infra,,}" =~ ^n ]]; then
     info "Menarik image infra dari internet (bisa beberapa menit)..."
-    if docker compose pull postgres redis minio pycsw; then
+    if docker compose pull postgres redis minio pycsw nginx; then
       ok "Image infra berhasil di-pull."
       return 0
     fi
@@ -722,8 +728,11 @@ _selaraskan_bind_env() {
 # Image PostGIS bisa naik versi (mis. lini 16-3.4 -> 16-3.5) sementara katalog ekstensi di database lama
 # tetap versi lama sampai di-UPDATE. Dijalankan tiap deploy setelah postgres siap; aman diulang karena hanya
 # menyentuh ekstensi yang versinya tertinggal dari versi bawaan image.
+# Lini 3.7 tidak lagi membawa postgis_tiger_geocoder & address_standardizer. Keduanya dipasang otomatis oleh
+# image lama dan tidak dipakai geomdb-hub; bila dibiarkan, setiap pg_dump memuat CREATE EXTENSION yang gagal
+# saat dipulihkan ke server baru. Dihapus TANPA CASCADE: batal sendiri bila ada objek lain yang bergantung.
 perbarui_ekstensi_postgis() {
-  local db ext diubah=0
+  local db ext diubah=0 dihapus=0
   for db in $(docker compose exec -T postgres psql -U geomdb -d postgres -tAc \
       "SELECT datname FROM pg_database WHERE datallowconn AND datname <> 'template0'" </dev/null 2>/dev/null | tr -d '\r'); do
     for ext in $(docker compose exec -T postgres psql -U geomdb -d "$db" -tAc \
@@ -736,8 +745,20 @@ perbarui_ekstensi_postgis() {
         warn "Ekstensi $ext di database $db gagal diperbarui — jalankan manual: ALTER EXTENSION $ext UPDATE;"
       fi
     done
+    for ext in $(docker compose exec -T postgres psql -U geomdb -d "$db" -tAc \
+        "SELECT extname FROM pg_extension
+         WHERE extname IN ('postgis_tiger_geocoder', 'address_standardizer_data_us', 'address_standardizer')
+           AND extname NOT IN (SELECT name FROM pg_available_extensions)
+         ORDER BY extname = 'address_standardizer', extname" </dev/null 2>/dev/null | tr -d '\r'); do
+      if docker compose exec -T postgres psql -U geomdb -d "$db" -v ON_ERROR_STOP=1 -qtAc "DROP EXTENSION $ext" </dev/null &>/dev/null; then
+        dihapus=$((dihapus + 1))
+      else
+        warn "Ekstensi $ext di database $db tidak ada lagi di image PostGIS dan gagal dihapus — periksa: DROP EXTENSION $ext;"
+      fi
+    done
   done
   [[ $diubah -gt 0 ]] && ok "Ekstensi PostGIS diperbarui mengikuti image baru ($diubah ekstensi)."
+  [[ $dihapus -gt 0 ]] && ok "Ekstensi PostGIS yang tidak dibawa image baru dihapus ($dihapus ekstensi)."
   return 0
 }
 
@@ -756,10 +777,10 @@ fn_deploy() {
 
   # 1. Infra (postgres, redis, minio, pycsw)
   # Mode tarball (offline): skip pull — gunakan image yang sudah ada di cache lokal.
-  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw
+  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx
   if [[ "${INSTALL_METHOD:-local}" != "tarball" ]]; then
     info "Pull image infra terbaru..."
-    docker compose pull postgres redis minio pycsw
+    docker compose pull postgres redis minio pycsw nginx
   else
     info "Mode offline (tarball) — memeriksa cache image infra..."
     _ensure_infra_images || return 1
@@ -870,7 +891,13 @@ fn_deploy() {
       local _sc="config/nginx/conf.d/geomdb-ssl.conf"
       [[ -d "$_sc" ]] && rm -rf "$_sc"
       [[ -f "$_sc" ]] || touch "$_sc"
-      if docker compose ps nginx 2>/dev/null | grep -q "running"; then
+      # Reload saja membuat container lama memakai image lamanya selamanya: buat ulang container bila image
+      # di docker-compose.yml (di-pull pada langkah infra) berbeda dari image container yang sedang jalan.
+      local _nginx_img_jalan _nginx_img_baru
+      _nginx_img_jalan="$(docker inspect -f '{{.Image}}' "$(docker compose ps -q nginx 2>/dev/null)" 2>/dev/null)"
+      _nginx_img_baru="$(docker image inspect -f '{{.Id}}' "$(_compose_image nginx)" 2>/dev/null)"
+      if _nginx_jalan \
+         && [[ -n "$_nginx_img_baru" && "$_nginx_img_jalan" == "$_nginx_img_baru" ]]; then
         docker compose exec nginx nginx -t && \
           docker compose exec nginx nginx -s reload && ok "Nginx reloaded."
       else
@@ -1151,7 +1178,7 @@ _ssl_nginx_reload() {
   [[ -d "$_sc" ]] && rm -rf "$_sc"
   [[ -f "$_sc" ]] || touch "$_sc"
 
-  if docker compose ps nginx 2>/dev/null | grep -q "running"; then
+  if _nginx_jalan; then
     docker compose exec nginx nginx -t && \
     docker compose exec nginx nginx -s reload && \
     ok "Nginx reloaded." || err "Konfigurasi nginx ada error!"
@@ -1200,8 +1227,10 @@ _ssl_letsencrypt_http() {
 
   # Jalankan certbot — pakai docker jika tersedia, fallback ke host
   local certbot_cmd
-  if docker compose ps nginx 2>/dev/null | grep -q "running"; then
-    certbot_cmd="docker compose --profile certbot run --rm certbot"
+  if _nginx_jalan; then
+    # --entrypoint certbot: entrypoint layanan certbot adalah loop `renew` tanpa akhir (lihat
+    # docker-compose.yml) — tanpa override, argumen certonly diabaikan dan perintah menggantung.
+    certbot_cmd="docker compose --profile certbot run --rm --entrypoint certbot certbot"
   elif command -v certbot &>/dev/null; then
     certbot_cmd="certbot"
   else
@@ -1222,6 +1251,20 @@ _ssl_letsencrypt_http() {
   _ssl_dhparam
   _ssl_nginx_reload
   ok "Let's Encrypt HTTP selesai. Sertifikat berlaku 90 hari."
+  _ssl_pasang_cron_renew
+}
+
+# Perpanjangan otomatis Let's Encrypt (cron harian). certbot hanya memperpanjang sertifikat yang sisa masa
+# berlakunya < 30 hari, dan hanya sertifikat webroot (HTTP) yang bisa diperpanjang tanpa interaksi;
+# deploy-hook menyalin sertifikat baru ke config/nginx/certs, lalu nginx di-reload. Idempoten.
+_ssl_pasang_cron_renew() {
+  command -v crontab &>/dev/null || {
+    warn "crontab tidak tersedia — perpanjang manual lewat menu 8 → 2 sebelum 90 hari."; return 0; }
+  local hook='cp "$RENEWED_LINEAGE/fullchain.pem" /certs/cert.pem && cp "$RENEWED_LINEAGE/chain.pem" /certs/chain.pem && cp "$RENEWED_LINEAGE/privkey.pem" /certs/key.pem'
+  local baris="17 3 * * * cd $(pwd) && docker compose --profile certbot run --rm --entrypoint certbot certbot renew --quiet --deploy-hook '$hook' && docker compose exec -T nginx nginx -s reload >/dev/null 2>&1 # geomdb-ssl-renew"
+  ( crontab -l 2>/dev/null | grep -v "# geomdb-ssl-renew"; echo "$baris" ) | crontab - \
+    && ok "Perpanjangan otomatis Let's Encrypt terpasang (cron harian 03:17)." \
+    || warn "Gagal memasang cron perpanjangan — perpanjang manual lewat menu 8 → 2 sebelum 90 hari."
 }
 
 # ── 7c. Let's Encrypt — DNS challenge (wildcard, gratis) ─────────────────────
@@ -1247,8 +1290,8 @@ _ssl_letsencrypt_dns() {
   local certbot_cmd
   if command -v certbot &>/dev/null; then
     certbot_cmd="certbot"
-  elif docker compose --profile certbot run --rm certbot --version &>/dev/null 2>&1; then
-    certbot_cmd="docker compose --profile certbot run --rm --entrypoint='' certbot certbot"
+  elif docker compose --profile certbot run --rm --entrypoint certbot certbot --version &>/dev/null; then
+    certbot_cmd="docker compose --profile certbot run --rm --entrypoint certbot certbot"
   else
     err "certbot tidak ditemukan."
     return
@@ -1386,22 +1429,24 @@ _ssl_renew() {
   read -rp "  Perpanjang sekarang? (y/N): " confirm
   [[ "${confirm,,}" == "y" ]] || { warn "Dibatalkan."; return; }
 
+  local domain
+  domain=$(openssl x509 -noout -subject -in "$CERTS_DIR/cert.pem" \
+    | grep -oP 'CN\s*=\s*\K[^,]+' | sed 's/^\*\.//' || true)
+
   if command -v certbot &>/dev/null; then
     certbot renew --quiet && ok "Certbot renew selesai."
-    # Salin ulang cert terbaru
-    local domain
-    domain=$(openssl x509 -noout -subject -in "$CERTS_DIR/cert.pem" \
-      | grep -oP 'CN\s*=\s*\K[^,]+' | sed 's/^\*\.//' || true)
-    [[ -n "$domain" ]] && _ssl_copy_le_certs "$domain"
-  elif docker compose --profile certbot ps certbot &>/dev/null 2>&1; then
-    docker compose --profile certbot run --rm certbot renew --quiet
-    ok "Certbot renew (Docker) selesai."
+  elif docker compose --profile certbot run --rm --entrypoint certbot certbot --version &>/dev/null; then
+    docker compose --profile certbot run --rm --entrypoint certbot certbot renew --quiet && ok "Certbot renew (Docker) selesai."
   else
     err "certbot tidak tersedia. Perpanjang manual di server."
     return
   fi
 
+  # nginx membaca salinan di $CERTS_DIR, bukan /etc/letsencrypt — tanpa salin ulang, sertifikat lama
+  # tetap disajikan walau sudah diperpanjang.
+  [[ -n "$domain" ]] && _ssl_copy_le_certs "$domain"
   _ssl_nginx_reload
+  _ssl_pasang_cron_renew
 }
 
 # ── 7f. Konfigurasi WAF ───────────────────────────────────────────────────────
@@ -1872,10 +1917,10 @@ fn_deploy_local() {
 
   # 1. Infra (postgres, redis, minio, pycsw)
   # Mode tarball (offline): skip pull — gunakan image yang sudah ada di cache lokal.
-  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw
+  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx
   if [[ "${INSTALL_METHOD:-local}" != "tarball" ]]; then
     info "Pull image infra terbaru..."
-    docker compose pull postgres redis minio pycsw
+    docker compose pull postgres redis minio pycsw nginx
   else
     info "Mode offline (tarball) — memeriksa cache image infra..."
     _ensure_infra_images || return 1

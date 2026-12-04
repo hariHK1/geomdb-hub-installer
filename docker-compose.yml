@@ -8,9 +8,11 @@ x-logging: &default-logging
 services:
   # ─── PostgreSQL with PostGIS ─────────────────────────────────────────────────
   postgres:
-    # Lini PostGIS 3.5: ikut di-rebuild tiap rilis minor PostgreSQL (lini 3.4 berhenti di 16.4). Katalog
-    # ekstensi database lama diperbarui otomatis oleh deploy.sh (perbarui_ekstensi_postgis).
-    image: postgis/postgis:16-3.5-alpine
+    # Image sendiri (docker/postgres, build-infra.yml) = postgis/postgis:16-3.7-alpine + patch OS mingguan.
+    # Upstream hanya me-rebuild lini PostGIS TERBARU (16-3.5 berhenti di 16.15; 16-3.7 = PostgreSQL 16.16,
+    # CVE-2026-6460): naikkan tag di sini dan FROM di docker/postgres/Dockerfile bersamaan. Katalog ekstensi
+    # database lama diperbarui otomatis oleh deploy.sh (perbarui_ekstensi_postgis).
+    image: ghcr.io/harihk1/geomdb-hub-installer/postgres:16-3.7-alpine
     container_name: geomdb_postgres
     restart: unless-stopped
     logging: *default-logging
@@ -33,7 +35,7 @@ services:
 
   # ─── MinIO (object storage) ──────────────────────────────────────────────────
   minio:
-    image: pgsty/silo:RELEASE.2026-10-26T00-00-00Z-distroless
+    image: pgsty/silo:RELEASE.2026-11-12T00-00-00Z-distroless
     container_name: geomdb_minio
     restart: unless-stopped
     logging: *default-logging
@@ -54,7 +56,8 @@ services:
 
   # ─── Redis (cache / session) ─────────────────────────────────────────────────
   redis:
-    image: redis:7-alpine
+    # Image sendiri (docker/redis, build-infra.yml) = redis:7-alpine + patch OS mingguan.
+    image: ghcr.io/harihk1/geomdb-hub-installer/redis:7-alpine
     container_name: geomdb_redis
     restart: unless-stopped
     logging: *default-logging
@@ -74,9 +77,11 @@ services:
       retries: 3
 
   # ─── pycsw (OGC CSW 2.0.2 server) ───────────────────────────────────────────
-  # Pinned to 2.6.1 — v3.x changed the startup mechanism and config format
+  # Image sendiri (docker/pycsw, workflow build-infra.yml): pycsw 2.6.2 di Python 3.11/Debian trixie,
+  # pengganti geopython/pycsw:2.6.1 (2021, Python 3.8/buster EOL). Tetap lini 2.6 — v3.x masih beta
+  # dan format konfigurasinya berbeda. Tag = versi pycsw di docker/pycsw/requirements.txt.
   pycsw:
-    image: geopython/pycsw:2.6.1
+    image: ghcr.io/harihk1/geomdb-hub-installer/pycsw:2.6.2
     container_name: geomdb_pycsw
     restart: unless-stopped
     logging: *default-logging
@@ -276,7 +281,8 @@ services:
 
   # ─── Nginx (reverse proxy + SSL termination) ─────────────────────────────────
   nginx:
-    image: nginx:1.30-alpine
+    # Image sendiri (docker/nginx, build-infra.yml) = nginx:1.30-alpine + patch OS mingguan.
+    image: ghcr.io/harihk1/geomdb-hub-installer/nginx:1.30-alpine
     container_name: geomdb_nginx
     restart: unless-stopped
     logging: *default-logging

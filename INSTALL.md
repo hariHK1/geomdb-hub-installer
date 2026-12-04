@@ -121,14 +121,19 @@ Mengeditnya di `.env` **tidak berpengaruh** karena image sudah dikompilasi. Untu
 ```bash
 cd geomdb-hub
 bash deploy.sh
-# Pilih menu: r (Start/restart) → atau Deploy server untuk update penuh
+# Pilih menu 4 (Deploy server) untuk update versi
 ```
+
+Gunakan menu 4, bukan `r` (Start/restart): hanya menu Deploy yang menarik image terbaru — termasuk
+image infrastruktur yang dibangun ulang setiap minggu dengan patch keamanan — dan memperbarui ekstensi
+basis data bila image PostGIS naik versi. Perbarui berkas installer (`git pull`) lebih dulu.
 
 ### Mode offline:
 ```bash
 # Download installer versi baru dari halaman Rilis:
 # https://github.com/hariHK1/geomdb-hub-installer/releases/latest
-# (infra.tar.gz hanya diunduh jika ada perubahan versi image infrastruktur)
+# (infra.tar.gz hanya diunduh jika ada perubahan versi image infrastruktur —
+#  mis. v1.1.42, yang mengganti seluruh image infrastruktur)
 # Lalu upload: scp geomdb-hub-vNEW-*.tar.gz user@ip-server:/home/user/
 
 # (Jika ada infra baru) Load image infra dulu
@@ -140,7 +145,8 @@ tar -xzf geomdb-hub-vNEW-standalone-installer.tar.gz
 # Salin .env dari instalasi lama agar konfigurasi tidak hilang
 cp ~/geomdb-hub-vOLD/.env ~/geomdb-hub-vNEW/.env
 
-# Jalankan wizard — pilih File installer saat ditanya
+# Jalankan wizard — menu 4 (Deploy server), lalu pilih File installer saat ditanya.
+# Deploy memperbarui ekstensi basis data bila perlu — jangan cukup docker compose up -d.
 cd geomdb-hub-vNEW
 bash deploy.sh
 ```
