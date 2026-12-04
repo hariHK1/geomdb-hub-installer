@@ -1114,6 +1114,7 @@ Fitur tambahan di halaman backup:
 | Data | Lokasi | Frekuensi Rekomendasi |
 | ---- | ------ | --------------------- |
 | Database PostgreSQL | Volume Docker `postgres_data` | Harian (otomatis via cron) |
+| Database sebelum deploy | `BACKUP_DIR` (bawaan `/backup/geomdb`), `geomdb_hub_pra-deploy_*.sql.gz` | Otomatis tiap deploy (menu 4) |
 | File PDF QC/QE/QA | MinIO bucket `geomdb-hub` | Mingguan (sync ke storage eksternal) |
 | Konfigurasi `.env` | Server filesystem | Setiap perubahan konfigurasi |
 | Sertifikat PKI sistem | `SYSTEM_CERT_P12_PATH` | Saat perpanjangan sertifikat |
@@ -1139,17 +1140,20 @@ mc mirror geomdb/geomdb-hub /backup/minio/geomdb-hub/
 
 ### Restore Database
 
-```bash
-# Restore dari dump
-gunzip -c /backup/geomdb_hub_YYYYMMDD.sql.gz | \
-  docker exec -i geomdb_postgres psql -U geomdb geomdb_hub
-```
+Gunakan menu `b` (Backup & Restore) → 3 di `deploy.sh`. Menu memuat backup ke database sementara, lalu
+menukarnya dengan database aktif; isi lama disimpan sebagai `geomdb_hub_sebelum_restore_<waktu>` sampai
+Anda menghapusnya (`docker compose exec postgres dropdb -U geomdb <nama>`). App dan ext-serv dihentikan
+sebentar saat database ditukar.
+
+Jangan memuat dump langsung ke database yang sudah berisi data (`gunzip -c … | psql … geomdb_hub`):
+setiap perintahnya bentrok dengan tabel yang ada sehingga tidak ada yang dipulihkan, padahal psql keluar
+tanpa galat. Menu restore sebelum v1.1.42 melakukan persis itu.
 
 ### Recovery Checklist
 
 Jika terjadi insiden:
 1. Stop container aplikasi: `docker compose stop app`
-2. Restore database dari dump terakhir
+2. Restore database lewat menu `b` → 3 (lihat Restore Database)
 3. Restore file MinIO jika ada file yang hilang
 4. Verifikasi integritas: `curl https://yourdomain.com/api/ping`
 5. Start aplikasi: `docker compose start app`

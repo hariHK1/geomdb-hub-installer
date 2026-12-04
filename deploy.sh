@@ -762,6 +762,74 @@ perbarui_ekstensi_postgis() {
   return 0
 }
 
+# Backup otomatis sebelum deploy: dibuat sebelum container postgres diganti image baru, ekstensi PostGIS
+# diperbarui, dan migrasi dijalankan, sehingga deploy yang gagal bisa dipulihkan lewat menu Backup & Restore.
+# Disimpan di BACKUP_DIR (sama dengan menu backup) sebagai geomdb_hub_pra-deploy_<waktu>.sql.gz dan tidak
+# dihapus otomatis (kecuali oleh crontab backup harian, setelah 30 hari).
+# Kembalian: 0 = backup dibuat, tidak diperlukan, atau pengguna memilih lanjut tanpa backup; 1 = batalkan
+# deploy; 2 = container postgres belum berjalan — panggil lagi setelah postgres siap.
+_backup_sebelum_deploy() {
+  local cid
+  cid=$(docker compose ps -q postgres 2>/dev/null || true)
+  if [[ -z "$cid" || "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" != true ]]; then
+    info "Container postgres belum berjalan — backup dibuat setelah postgres siap, bila database sudah berisi data."
+    return 2
+  fi
+  local tries=0
+  until docker compose exec -T postgres pg_isready -U geomdb -d geomdb_hub </dev/null &>/dev/null; do
+    tries=$((tries + 1))
+    [[ $tries -ge 30 ]] && break
+    sleep 2
+  done
+
+  # spatial_ref_sys dibuat image PostGIS di database baru, bukan data aplikasi.
+  local jml_tabel
+  jml_tabel=$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tAc \
+    "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'spatial_ref_sys'" </dev/null 2>/dev/null | tr -d '[:space:]' || true)
+  if [[ "$jml_tabel" == "0" ]]; then
+    info "Database masih kosong — backup sebelum deploy dilewati."
+    return 0
+  fi
+
+  local backup_dir="${BACKUP_DIR:-/backup/geomdb}" gagal="" ukuran_kb sisa_kb
+  local file; file="$backup_dir/geomdb_hub_pra-deploy_$(date +%Y%m%d_%H%M%S).sql.gz"
+  if ! mkdir -p "$backup_dir" 2>/dev/null; then
+    gagal="direktori $backup_dir tidak bisa dibuat"
+  else
+    # Ukuran database (termasuk indeks) jauh di atas ukuran dump terkompresi — batas yang aman: dump yang
+    # memenuhi disk ikut menghentikan postgres bila volume datanya berada di disk yang sama.
+    ukuran_kb=$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tAc \
+      "SELECT pg_database_size(current_database()) / 1024" </dev/null 2>/dev/null | tr -d '[:space:]' || true)
+    sisa_kb=$(df -Pk "$backup_dir" 2>/dev/null | awk 'NR == 2 {print $4}' || true)
+    if [[ "$ukuran_kb" =~ ^[0-9]+$ && "$sisa_kb" =~ ^[0-9]+$ ]] && (( sisa_kb < ukuran_kb )); then
+      gagal="ruang disk di $backup_dir tinggal $((sisa_kb / 1024)) MB, ukuran database $((ukuran_kb / 1024)) MB"
+    else
+      info "Backup database sebelum deploy ke ${file}..."
+      # Dump utuh memuat penanda "dump complete" di akhir (pg_dump 16.10+ masih menambahkan \unrestrict sesudahnya).
+      if docker compose exec -T postgres pg_dump -U geomdb geomdb_hub </dev/null | gzip > "${file}.part" \
+          && gzip -t "${file}.part" 2>/dev/null \
+          && [[ "$(gunzip -c "${file}.part" | tail -n 10)" == *"PostgreSQL database dump complete"* ]] \
+          && mv "${file}.part" "$file"; then
+        ok "Backup selesai: $(du -sh "$file" | cut -f1) — $file"
+        return 0
+      fi
+      rm -f "${file}.part"
+      gagal="pg_dump gagal atau berkas backup tidak lengkap"
+    fi
+  fi
+
+  err "Backup sebelum deploy gagal: ${gagal}."
+  warn "Deploy mengganti image database dan menjalankan migrasi; tanpa backup, kegagalan tidak bisa dipulihkan."
+  local _lanjut
+  read -rp "  Lanjutkan deploy TANPA backup? (y/N): " _lanjut
+  if [[ "${_lanjut,,}" == "y" ]]; then
+    warn "Deploy dilanjutkan tanpa backup."
+    return 0
+  fi
+  info "Deploy dibatalkan sebelum database diubah. Atasi masalahnya (atau atur BACKUP_DIR), lalu ulangi."
+  return 1
+}
+
 fn_deploy() {
   local env
   env=$(get_env)
@@ -789,6 +857,10 @@ fn_deploy() {
   # agar kompatibel dengan Compose versi lama yang tidak support {path,required} syntax
   mkdir -p ext_serv-main && touch ext_serv-main/.env
 
+  # Backup database dulu, selagi container postgres lama masih berjalan.
+  local backup_rc=0
+  _backup_sebelum_deploy || backup_rc=$?
+  [[ $backup_rc -eq 1 ]] && return 1
   docker compose up -d --remove-orphans postgres redis minio pycsw
   ok "Infra containers running."
 
@@ -808,6 +880,7 @@ fn_deploy() {
     sleep 2
   done
   ok "Postgres ready."
+  if [[ $backup_rc -eq 2 ]]; then _backup_sebelum_deploy || return 1; fi
   perbarui_ekstensi_postgis
 
   # 4. Migrasi DB
@@ -1043,6 +1116,76 @@ fn_flush_redis() {
 }
 
 # ─── 7. Backup & Restore ─────────────────────────────────────────────────────
+# Pulihkan database geomdb_hub dari berkas backup *.sql.gz. Dump dimuat ke database sementara lebih dulu, lalu
+# keduanya ditukar dalam satu transaksi; isi lama disimpan sebagai geomdb_hub_sebelum_restore_<waktu>, tidak
+# dihapus, sehingga restore yang keliru masih bisa dibatalkan. (Memuat dump langsung ke database yang sudah
+# berisi tabel tidak mengubah apa pun — setiap CREATE/COPY bentrok dengan objek yang ada — padahal psql tetap
+# keluar sukses.) Dump dari image PostGIS sebelum 3.7 memuat ekstensi postgis_tiger_geocoder dan
+# address_standardizer yang tidak lagi tersedia; galat yang hanya menyangkut keduanya diabaikan.
+_pulihkan_database() {
+  local sel="$1" ts tmp lama log galat jml ukuran_kb sisa_kb _yakin
+  ts=$(date +%Y%m%d_%H%M%S)
+  tmp="geomdb_hub_pulih_${ts}"
+  lama="geomdb_hub_sebelum_restore_${ts}"
+
+  if ! gzip -t "$sel" 2>/dev/null; then
+    err "Berkas backup rusak atau tidak lengkap: $sel"
+    return 1
+  fi
+  warn "Seluruh isi database geomdb_hub akan diganti isi backup; isi saat ini disimpan sebagai ${lama}."
+  warn "App dan ext-serv dihentikan sebentar saat database ditukar."
+  read -rp "  Lanjutkan restore? (y/N): " _yakin
+  [[ "${_yakin,,}" == "y" ]] || { info "Restore dibatalkan."; return 1; }
+
+  # Restore butuh ruang untuk salinan kedua database sampai database lama dihapus.
+  ukuran_kb=$(docker compose exec -T postgres psql -U geomdb -d postgres -tAc \
+    "SELECT pg_database_size('geomdb_hub') / 1024" </dev/null 2>/dev/null | tr -d '[:space:]' || true)
+  sisa_kb=$(docker compose exec -T postgres df -Pk /var/lib/postgresql/data </dev/null 2>/dev/null \
+    | awk 'NR == 2 {print $4}' || true)
+  if [[ "$ukuran_kb" =~ ^[0-9]+$ && "$sisa_kb" =~ ^[0-9]+$ ]] && (( sisa_kb < ukuran_kb )); then
+    err "Ruang disk volume postgres tinggal $((sisa_kb / 1024)) MB; restore butuh sekitar $((ukuran_kb / 1024)) MB."
+    return 1
+  fi
+
+  info "Memuat backup ke database sementara ${tmp}..."
+  if ! docker compose exec -T postgres psql -U geomdb -d postgres -v ON_ERROR_STOP=1 -qc \
+      "CREATE DATABASE \"$tmp\" OWNER geomdb" </dev/null; then
+    err "Database sementara gagal dibuat — database aktif tidak diubah."
+    return 1
+  fi
+  log=$(mktemp)
+  gunzip -c "$sel" | docker compose exec -T postgres psql -U geomdb -d "$tmp" -q >/dev/null 2>"$log" || true
+  galat=$(grep 'ERROR:' "$log" | grep -Ev 'postgis_tiger_geocoder|address_standardizer|relation "tiger(_data)?\.' || true)
+  rm -f "$log"
+  jml=$(docker compose exec -T postgres psql -U geomdb -d "$tmp" -tAc \
+    "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'spatial_ref_sys'" \
+    </dev/null 2>/dev/null | tr -d '[:space:]' || true)
+  if [[ -n "$galat" || ! "$jml" =~ ^[1-9][0-9]*$ ]]; then
+    err "Backup gagal dimuat — database aktif tidak diubah."
+    [[ -n "$galat" ]] && echo "$galat" | head -n 10 | sed 's/^/    /'
+    [[ "$jml" =~ ^[1-9][0-9]*$ ]] || warn "Hasil pemuatan tidak berisi tabel aplikasi."
+    docker compose exec -T postgres psql -U geomdb -d postgres -qc "DROP DATABASE IF EXISTS \"$tmp\"" \
+      </dev/null &>/dev/null || true
+    return 1
+  fi
+
+  info "Menghentikan app dan ext-serv, lalu menukar database..."
+  docker compose stop app ext-serv &>/dev/null || true
+  if ! docker compose exec -T postgres psql -U geomdb -d postgres -v ON_ERROR_STOP=1 -1 -q </dev/null \
+      -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'geomdb_hub' AND pid <> pg_backend_pid()" \
+      -c "ALTER DATABASE geomdb_hub RENAME TO \"$lama\"" \
+      -c "ALTER DATABASE \"$tmp\" RENAME TO geomdb_hub" >/dev/null; then
+    err "Database gagal ditukar — database aktif tidak diubah; hasil pemuatan tersimpan di ${tmp}."
+    docker compose start ext-serv app &>/dev/null || true
+    return 1
+  fi
+  docker compose start ext-serv app &>/dev/null || true
+  ok "Restore selesai dari $(basename "$sel")."
+  info "Isi database sebelum restore disimpan sebagai ${lama}. Hapus bila sudah tidak diperlukan:"
+  echo "    docker compose exec postgres dropdb -U geomdb ${lama}"
+  info "Bila backup dibuat oleh versi aplikasi yang lebih lama, jalankan menu 4 (Deploy server) agar skema diperbarui."
+}
+
 fn_backup_menu() {
   echo -e "\n${W}  Backup & Restore${NC}"
   echo "  ─────────────────────────────"
@@ -1089,12 +1232,7 @@ fn_backup_menu() {
       local sel="${files[$((idx-1))]}"
       if [ ! -f "$sel" ]; then warn "File tidak valid."; return; fi
       confirm_production "RESTORE database dari $sel" || return
-      info "Restore dari $sel ..."
-      if gunzip -c "$sel" | docker compose exec -T postgres psql -U geomdb geomdb_hub; then
-        ok "Restore selesai."
-      else
-        err "Restore gagal."
-      fi
+      _pulihkan_database "$sel" || true
       ;;
     4)
       local cron_cmd="0 2 * * * cd $(pwd) && docker compose exec -T postgres pg_dump -U geomdb geomdb_hub | gzip > ${backup_dir}/geomdb_hub_\$(date +\\%Y\\%m\\%d_\\%H\\%M\\%S).sql.gz && find ${backup_dir} -name '*.sql.gz' -mtime +30 -delete"
@@ -1929,6 +2067,10 @@ fn_deploy_local() {
   # agar kompatibel dengan Compose versi lama yang tidak support {path,required} syntax
   mkdir -p ext_serv-main && touch ext_serv-main/.env
 
+  # Backup database dulu, selagi container postgres lama masih berjalan.
+  local backup_rc=0
+  _backup_sebelum_deploy || backup_rc=$?
+  [[ $backup_rc -eq 1 ]] && return 1
   docker compose up -d --remove-orphans postgres redis minio pycsw
   ok "Infra containers running."
 
@@ -1948,6 +2090,7 @@ fn_deploy_local() {
     sleep 2
   done
   ok "Postgres ready."
+  if [[ $backup_rc -eq 2 ]]; then _backup_sebelum_deploy || return 1; fi
   perbarui_ekstensi_postgis
 
   # 4. Migrasi DB

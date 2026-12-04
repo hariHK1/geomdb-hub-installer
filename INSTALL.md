@@ -128,6 +128,11 @@ Gunakan menu 4, bukan `r` (Start/restart): hanya menu Deploy yang menarik image 
 image infrastruktur yang dibangun ulang setiap minggu dengan patch keamanan — dan memperbarui ekstensi
 basis data bila image PostGIS naik versi. Perbarui berkas installer (`git pull`) lebih dulu.
 
+Sebelum mengubah apa pun, menu 4 membuat backup database ke `BACKUP_DIR` (bawaan `/backup/geomdb`;
+dapat diatur di `.env`). Bila backup gagal — misalnya ruang disk kurang — deploy berhenti dan bertanya
+apakah tetap lanjut tanpa backup. Pulihkan lewat menu `b` (Backup & Restore) → 3. Backup `.env` tetap
+dilakukan sendiri.
+
 ### Mode offline:
 ```bash
 # Download installer versi baru dari halaman Rilis:
