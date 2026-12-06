@@ -487,7 +487,9 @@ layanan peta). **Tahap saat ini: infrastruktur** — unggah & publikasi data men
 | Akses publik | Hanya layanan OWS lewat nginx: `/geoserver/ows`, `/wms`, `/wfs`, `/wcs`, `/wmts`, per-workspace/per-layer, `gwc/service`. REST (`/geoserver/rest`) dan UI admin (`/geoserver/web`) **tertutup**. |
 | Layer | Workspace data geomdb-hub **tertutup untuk publik**; layer dibuka per layer setelah metadatanya terbit (tahap unggah data). |
 | UI web admin | `ssh -L 8600:127.0.0.1:8600 user@server`, lalu buka `http://localhost:8600/geoserver/web` (user `admin`, password `GEOSERVER_ADMIN_PASSWORD`). Password dipasang ulang dari `.env` setiap container start. |
-| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,5 GB) — letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
+| Pengolah data spasial | Container `pengolah` (image `…/geomdb-hub-installer/pengolah`, GDAL + API internal, `docker/pengolah`) ikut aktif bersama GeoServer: memeriksa berkas unggahan Paket Data (Shapefile .zip, GeoPackage, GeoJSON) dan mengimpornya ke `geomdb_geodata` dengan role penulis `geomdb_pengolah` (bukan superuser; tabelnya otomatis terbaca role GeoServer). Tanpa port host — hanya dipanggil app dengan `PENGOLAH_API_KEY`. Berkas dibaca dari volume `unggahan_geodata`. |
+| Spesifikasi | Menu **g** memeriksa RAM & disk sebelum mengaktifkan: ditolak di bawah 4 GB RAM / 5 GB disk kosong, minta konfirmasi di bawah 6 GB / 20 GB; `GEOSERVER_JAVA_OPTS` diisi sesuai RAM bila belum diatur sendiri. |
+| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,65 GB, GeoServer + pengolah) — letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
 
 ---
 

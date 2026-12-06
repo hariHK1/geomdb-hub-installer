@@ -233,11 +233,15 @@ _ensure_infra_images() {
   local missing=()
   mapfile -t missing < <(_image_hilang "${infra_images[@]}")
 
-  # GeoServer bawaan punya bundle rilis sendiri (geomdb-hub-vX.Y.Z-geoserver.tar.gz) — muat dulu
-  # bila image-nya belum ada, sebelum mencari bundle infra biasa.
-  local gs_img gs_tar
-  gs_img="$(_compose_image geoserver)"
-  if _gs_enabled && [[ " ${missing[*]} " == *" ${gs_img} "* ]]; then
+  # GeoServer bawaan & pengolah punya bundle rilis sendiri (geomdb-hub-vX.Y.Z-geoserver.tar.gz) — muat
+  # dulu bila salah satu image-nya belum ada, sebelum mencari bundle infra biasa.
+  local gs_img gs_tar gs_perlu=0
+  if _gs_enabled; then
+    for gs_img in "$(_compose_image geoserver)" "$(_compose_image pengolah)"; do
+      [[ " ${missing[*]} " == *" ${gs_img} "* ]] && gs_perlu=1
+    done
+  fi
+  if [[ $gs_perlu -eq 1 ]]; then
     gs_tar="$(ls geomdb-hub-*-geoserver.tar.gz 2>/dev/null | sort -rV | head -1)"
     if [[ -n "$gs_tar" ]]; then
       info "Memuat image GeoServer dari ${gs_tar} (bisa beberapa menit)..."
@@ -811,15 +815,16 @@ _gs_enabled() {
   [[ "$(_env_file_value .env GEOSERVER_ENABLED | tr -d ' \r' | tr '[:upper:]' '[:lower:]')" == "true" ]]
 }
 
-# Layanan infra yang di-pull/dijalankan deploy: GeoServer ikut bila diaktifkan.
+# Layanan infra yang di-pull/dijalankan deploy: GeoServer & pengolah data spasial ikut bila diaktifkan.
 _infra_services() {
   local s="postgres redis minio pycsw"
-  _gs_enabled && s+=" geoserver"
+  _gs_enabled && s+=" geoserver pengolah"
   echo "$s"
 }
 
 # Selaraskan .env dengan GEOSERVER_ENABLED (dipanggil sebelum container dijalankan):
-#   aktif    → rahasia dibuat bila belum ada (GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD),
+#   aktif    → rahasia dibuat bila belum ada (GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD,
+#              GEODATA_TULIS_PASSWORD role penulis pengolah, PENGOLAH_API_KEY),
 #              GEOSERVER_PUBLIC_URL diturunkan dari origin NEXT_PUBLIC_APP_URL bila kosong,
 #              "geoserver" ditambahkan ke COMPOSE_PROFILES.
 #   nonaktif → "geoserver" dicabut dari COMPOSE_PROFILES (container dihapus oleh
@@ -835,6 +840,10 @@ _geoserver_sync_env() {
     [[ -n "$v" ]] || { _env_put GEOSERVER_ADMIN_PASSWORD "$(openssl rand -hex 24)"; ok "GEOSERVER_ADMIN_PASSWORD dibuat di .env."; }
     v="$(_env_file_value .env GEODATA_DB_PASSWORD)"
     [[ -n "$v" ]] || { _env_put GEODATA_DB_PASSWORD "$(openssl rand -hex 24)"; ok "GEODATA_DB_PASSWORD dibuat di .env."; }
+    v="$(_env_file_value .env GEODATA_TULIS_PASSWORD)"
+    [[ -n "$v" ]] || { _env_put GEODATA_TULIS_PASSWORD "$(openssl rand -hex 24)"; ok "GEODATA_TULIS_PASSWORD dibuat di .env."; }
+    v="$(_env_file_value .env PENGOLAH_API_KEY)"
+    [[ -n "$v" ]] || { _env_put PENGOLAH_API_KEY "$(openssl rand -hex 32)"; ok "PENGOLAH_API_KEY dibuat di .env."; }
     v="$(_env_file_value .env GEOSERVER_PUBLIC_URL)"
     if [[ -z "$v" ]]; then
       local origin
@@ -858,46 +867,93 @@ _geoserver_sync_env() {
   export COMPOSE_PROFILES="$profiles"
   export GEOSERVER_ADMIN_PASSWORD="$(_env_file_value .env GEOSERVER_ADMIN_PASSWORD)"
   export GEOSERVER_PUBLIC_URL="$(_env_file_value .env GEOSERVER_PUBLIC_URL)"
+  export GEODATA_TULIS_PASSWORD="$(_env_file_value .env GEODATA_TULIS_PASSWORD)"
+  export PENGOLAH_API_KEY="$(_env_file_value .env PENGOLAH_API_KEY)"
+  export GEOSERVER_JAVA_OPTS="$(_env_file_value .env GEOSERVER_JAVA_OPTS)"
+}
+
+# Kecukupan server sebelum GeoServer bawaan + pengolah diaktifkan (±1,5–2 GB RAM tambahan; data unggahan,
+# database & cache di disk Docker): ditolak bila jelas tidak cukup, minta konfirmasi bila pas-pasan.
+# Lalu heap Java GeoServer disesuaikan dengan RAM — hanya bila GEOSERVER_JAVA_OPTS belum diatur sendiri.
+_gs_cek_spesifikasi() {
+  local ram_mb disk_gb root heap _j
+  ram_mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || true)
+  ram_mb=${ram_mb:-0}
+  root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+  root=${root:-/var/lib/docker}
+  disk_gb=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}' || true)
+  echo "  Server     : RAM ${ram_mb} MB, disk kosong ${disk_gb:-?} GB (${root})"
+  if (( ram_mb > 0 && ram_mb < 4096 )); then
+    err "RAM ${ram_mb} MB tidak cukup — GeoServer bawaan butuh server minimal 4 GB (disarankan 6 GB ke atas)."
+    return 1
+  fi
+  if [[ -n "$disk_gb" ]] && (( disk_gb < 5 )); then
+    err "Disk kosong ${disk_gb} GB tidak cukup — minimal 5 GB (disarankan 20 GB ke atas untuk data unggahan)."
+    return 1
+  fi
+  local kurang=()
+  if (( ram_mb > 0 && ram_mb < 6144 )); then kurang+=("RAM ${ram_mb} MB (disarankan 6 GB ke atas)"); fi
+  if [[ -n "$disk_gb" ]] && (( disk_gb < 20 )); then kurang+=("disk kosong ${disk_gb} GB (disarankan 20 GB ke atas)"); fi
+  if (( ${#kurang[@]} )); then
+    warn "Spesifikasi pas-pasan: ${kurang[*]}."
+    read -rp "  Tetap aktifkan? (y/N): " _j
+    [[ "${_j,,}" == "y" ]] || return 1
+  fi
+  if [[ -z "$(_env_file_value .env GEOSERVER_JAVA_OPTS)" ]]; then
+    if   (( ram_mb >= 24576 )); then heap="-Xms1g -Xmx4g"
+    elif (( ram_mb >= 12288 )); then heap="-Xms512m -Xmx2g"
+    elif (( ram_mb >= 6144 ));  then heap="-Xms256m -Xmx1g"
+    else heap="-Xms256m -Xmx768m"; fi
+    _env_put GEOSERVER_JAVA_OPTS "\"${heap}\""
+    ok "GEOSERVER_JAVA_OPTS=${heap} (menurut RAM; bisa diubah di .env)."
+  fi
 }
 
 # Menu g — aktifkan / nonaktifkan GeoServer bawaan.
+# Batal → return 0: deploy.sh berjalan dengan set -e, status bukan nol dari menu akan menutup skrip.
 fn_geoserver_menu() {
-  [[ -f .env ]] || { err "Belum ada .env — jalankan menu 9 (Generate .env) dulu."; return; }
+  [[ -f .env ]] || { err "Belum ada .env — jalankan menu 9 (Generate .env) dulu."; return 0; }
   echo -e "\n${W}  GeoServer bawaan${NC}"
   echo "  ─────────────────────────────"
   if _gs_enabled; then echo -e "  Status     : ${G}AKTIF${NC}"; else echo -e "  Status     : nonaktif"; fi
   echo "  Image      : $(_compose_image geoserver)"
+  echo "  Pengolah   : $(_compose_image pengolah)"
   echo "  URL publik : $(_env_file_value .env GEOSERVER_PUBLIC_URL)"
-  echo -e "  ${DIM}Butuh ±1–1,5 GB RAM. Publik hanya layanan OWS lewat nginx (/geoserver/);${NC}"
+  echo -e "  ${DIM}Butuh ±1,5–2 GB RAM (GeoServer + pengolah data spasial). Publik hanya layanan OWS lewat nginx (/geoserver/);${NC}"
   echo -e "  ${DIM}UI web GeoServer lewat SSH tunnel ke 127.0.0.1:${PORT_GEOSERVER:-8600}.${NC}"
   echo ""
   if _gs_enabled; then
     read -rp "  Nonaktifkan GeoServer bawaan? Data di volume geoserver_data tetap tersimpan. (y/N): " _j
-    [[ "${_j,,}" == "y" ]] || return
+    [[ "${_j,,}" == "y" ]] || return 0
     _env_put GEOSERVER_ENABLED false
     _geoserver_sync_env
-    docker compose --profile geoserver rm -sf geoserver >/dev/null 2>&1 && ok "Container GeoServer dihentikan."
+    docker compose --profile geoserver rm -sf geoserver pengolah >/dev/null 2>&1 && ok "Container GeoServer & pengolah dihentikan."
     info "Menerapkan perubahan ke aplikasi..."
     docker compose up -d --no-deps app && ok "GeoServer bawaan dinonaktifkan."
   else
     read -rp "  Aktifkan GeoServer bawaan? (y/N): " _j
-    [[ "${_j,,}" == "y" ]] || return
+    [[ "${_j,,}" == "y" ]] || return 0
+    _gs_cek_spesifikasi || { warn "GeoServer bawaan tidak diaktifkan."; return 0; }
     _env_put GEOSERVER_ENABLED true
     _geoserver_sync_env
-    if ! docker image inspect "$(_compose_image geoserver)" &>/dev/null; then
+    if ! docker image inspect "$(_compose_image geoserver)" &>/dev/null \
+       || ! docker image inspect "$(_compose_image pengolah)" &>/dev/null; then
       local _gs_tar
       _gs_tar="$(ls geomdb-hub-*-geoserver.tar.gz 2>/dev/null | sort -rV | head -1)"
       if [[ -n "$_gs_tar" ]]; then
         info "Memuat image GeoServer dari ${_gs_tar}..."
         docker load < "$_gs_tar"
       else
-        info "Menarik image GeoServer (sekali, ±500 MB)..."
-        docker compose pull geoserver || { err "Gagal pull image GeoServer. Periksa internet, atau letakkan geomdb-hub-vX.Y.Z-geoserver.tar.gz (aset rilis) di folder ini."; return 1; }
+        info "Menarik image GeoServer & pengolah (sekali, ±650 MB)..."
+        docker compose pull geoserver pengolah || { err "Gagal pull image GeoServer/pengolah. Periksa internet, atau letakkan geomdb-hub-vX.Y.Z-geoserver.tar.gz (aset rilis) di folder ini."; return 0; }
       fi
     fi
-    docker compose up -d geoserver && ok "Container GeoServer berjalan (siap ±1–2 menit)."
-    info "Menyiapkan database data spasial & menerapkan konfigurasi ke aplikasi..."
-    docker compose up migrate && docker compose up -d --no-deps app \
+    # migrate dulu: role penulis pengolah (geomdb_pengolah) dibuat di sana.
+    info "Menyiapkan database data spasial..."
+    docker compose up migrate || { err "Migrasi gagal — lihat log di atas."; return 0; }
+    docker compose up -d geoserver pengolah && ok "Container GeoServer & pengolah berjalan (GeoServer siap ±1–2 menit)."
+    info "Menerapkan konfigurasi ke aplikasi..."
+    docker compose up -d --no-deps app \
       && ok "GeoServer bawaan aktif. Status penyiapan: menu admin «GeoServer Bawaan»."
   fi
 }
@@ -3831,7 +3887,8 @@ GEOPORTAL_NETWORK=${GEOPORTAL_NETWORK}
 # ─── GeoServer bawaan (opsional) ─────────────────────────────
 # Server peta milik geomdb-hub sendiri (WMS/WFS/WCS), butuh ±1–1,5 GB RAM.
 # Aktif/nonaktif lewat deploy.sh menu "g" — menu itu sekaligus membuat
-# GEOSERVER_ADMIN_PASSWORD & GEODATA_DB_PASSWORD, mengisi GEOSERVER_PUBLIC_URL
+# GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD, GEODATA_TULIS_PASSWORD & PENGOLAH_API_KEY
+# (pengolah data spasial), menyesuaikan GEOSERVER_JAVA_OPTS dengan RAM, mengisi GEOSERVER_PUBLIC_URL
 # (origin aplikasi + /geoserver) dan COMPOSE_PROFILES=geoserver.
 GEOSERVER_ENABLED=false
 $( # Key opsional GeoServer: tidak dipancarkan saat generate (diisi menu "g"), tetapi
@@ -3840,6 +3897,8 @@ $( # Key opsional GeoServer: tidak dipancarkan saat generate (diisi menu "g"), t
    [[ -n "${GS_ADMIN_PASSWORD:-}" ]]   && echo "GEOSERVER_ADMIN_PASSWORD=${GS_ADMIN_PASSWORD}"
    [[ -n "${GS_ADMIN_USER:-}" ]]       && echo "GEOSERVER_ADMIN_USER=${GS_ADMIN_USER}"
    [[ -n "${GS_GEODATA_PASSWORD:-}" ]] && echo "GEODATA_DB_PASSWORD=${GS_GEODATA_PASSWORD}"
+   [[ -n "${GS_TULIS_PASSWORD:-}" ]]   && echo "GEODATA_TULIS_PASSWORD=${GS_TULIS_PASSWORD}"
+   [[ -n "${GS_PENGOLAH_KEY:-}" ]]     && echo "PENGOLAH_API_KEY=${GS_PENGOLAH_KEY}"
    [[ -n "${GS_JAVA_OPTS:-}" ]]        && echo "GEOSERVER_JAVA_OPTS=${GS_JAVA_OPTS}"
    [[ -n "${GS_PORT:-}" ]]             && echo "PORT_GEOSERVER=${GS_PORT}"
    [[ -n "${GS_CORS:-}" ]]             && echo "GEOSERVER_CORS_ORIGINS=${GS_CORS}"

@@ -204,6 +204,39 @@ services:
       retries: 5
       start_period: 120s
 
+  # ─── Pengolah data spasial (opsional, ikut profile "geoserver") ──────────────
+  # GDAL + API internal kecil (docker/pengolah): memeriksa berkas unggahan Paket Data dan mengimpornya ke
+  # database geomdb_geodata dengan role penulis geomdb_pengolah. Tanpa port host — hanya app yang memanggilnya
+  # (PENGOLAH_API_KEY). Berkas unggahan dibaca dari volume unggahan_geodata (ditulis & dihapus oleh app).
+  pengolah:
+    image: ghcr.io/harihk1/geomdb-hub-installer/pengolah:3.13.3
+    container_name: geomdb_pengolah
+    profiles: ["geoserver"]
+    restart: unless-stopped
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      # Sengaja ":-" — lihat catatan GEOSERVER_ADMIN_PASSWORD; deploy.sh membuat keduanya sebelum profile aktif.
+      PENGOLAH_API_KEY: ${PENGOLAH_API_KEY:-}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${GEODATA_DB_NAME:-geomdb_geodata}
+      PGUSER: ${GEODATA_TULIS_USER:-geomdb_pengolah}
+      PGPASSWORD: ${GEODATA_TULIS_PASSWORD:-}
+      GEODATA_DB_SCHEMA: ${GEODATA_DB_SCHEMA:-public}
+      PENGOLAH_BATAS_DETIK: ${PENGOLAH_BATAS_DETIK:-3600}
+    volumes:
+      - unggahan_geodata:/data/unggahan:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # ─── DB Migrator (runs once, then exits) ────────────────────────────────────
   # Image prebuilt — di-pull dari registry atau di-load dari tarball offline.
   migrate:
@@ -302,6 +335,8 @@ services:
       # Sengaja TIDAK di depends_on: GeoServer opsional & start lebih lambat; app menyiapkannya
       # di latar belakang (instrumentation → GeoServerService.siapkanOtomatis).
       GEOSERVER_INTERNAL_URL: "http://geoserver:8080/geoserver"
+      # Pengolah data spasial (ikut profile geoserver) — kunci PENGOLAH_API_KEY dari .env (env_file).
+      PENGOLAH_URL: "http://pengolah:8070"
     depends_on:
       postgres:
         condition: service_healthy
@@ -379,6 +414,7 @@ volumes:
   ext_serv_wa_session:
   ext_serv_uploads:
   geoserver_data:
+  unggahan_geodata:
 
 networks:
   default:
