@@ -505,6 +505,18 @@ _apply_install_method() {
         return 1
       fi
 
+      # ── 4c. Branch main hanya memasang versi 1.1.x ─────────────────────
+      # Repo rilis yang sama juga memuat rilis jalur 1.2.x (v1.2.x-dev), yang terurut paling atas
+      # dan terpilih otomatis. Aplikasi 1.2.x memigrasi skema database ke 1.2.x — tidak bisa
+      # kembali ke 1.1.x. Jalur 1.2.x memakai branch v1.2.x installer.
+      for _v in "${!_ver_source[@]}"; do
+        [[ "$_v" == v1.1.* ]] || unset "_ver_source[$_v]"
+      done
+      if [[ ${#_ver_source[@]} -eq 0 ]]; then
+        err "Tidak ada versi 1.1.x tersedia (lokal maupun GitHub). Salin geomdb-hub-v1.1.*.tar.gz ke folder ini."
+        return 1
+      fi
+
       # ── 5. Urutkan menurun & buat label menu ───────────────────────────
       local _sorted_vers=()
       mapfile -t _sorted_vers < <(printf '%s\n' "${!_ver_source[@]}" | sort -Vr)
@@ -613,7 +625,41 @@ _apply_install_method() {
       fi
 
       info "Memuat image dari ${tarfile} (bisa beberapa menit)..."
-      docker load < "$tarfile"
+
+      # Integritas diperiksa DULU. Berkas 400+ MB kerap terpotong saat diunduh
+      # atau disalin, dan `docker load` menolaknya dengan "unrecognized image
+      # format" — pesan yang tidak menyebut sebab sebenarnya.
+      if [[ "$tarfile" == *.gz ]] && ! gzip -t "$tarfile" 2>/dev/null; then
+        err "Berkas ${tarfile} rusak atau terpotong (uji gzip gagal)."
+        echo "  Ukuran sekarang: $(du -h "$tarfile" 2>/dev/null | cut -f1)"
+        echo "  Unduh ulang berkasnya, lalu jalankan deploy lagi."
+        return 1
+      fi
+
+      # Exit status WAJIB diperiksa. Sebelumnya centang hijau dicetak tanpa syarat,
+      # sehingga docker load yang gagal tetap dilaporkan berhasil — lalu compose
+      # jatuh menarik image dari registry, dan di server tanpa internet gejalanya
+      # muncul sebagai "migrate butuh internet". Sebabnya sama sekali bukan itu.
+      if ! docker load < "$tarfile"; then
+        err "Gagal memuat image dari ${tarfile}."
+        echo "  Image TIDAK tersedia secara lokal. Tanpa internet, langkah berikutnya"
+        echo "  akan gagal saat mencoba menarik image dari registry."
+        return 1
+      fi
+
+      # Pastikan image yang dibutuhkan benar-benar ada sesudah load — `docker load`
+      # bisa sukses untuk sebagian arsip namun tidak memuat semua tag.
+      local wajib=(geomdb-app:latest geomdb-migrate:latest geomdb-ext-serv:latest)
+      local hilang=()
+      for img in "${wajib[@]}"; do
+        docker image inspect "$img" >/dev/null 2>&1 || hilang+=("$img")
+      done
+      if (( ${#hilang[@]} )); then
+        err "Image berikut tidak ada setelah load: ${hilang[*]}"
+        echo "  Kemungkinan arsipnya tidak lengkap. Unduh ulang berkas installer."
+        return 1
+      fi
+
       ok "Image berhasil dimuat dari ${tarfile}."
       _retag_tarball_to_env
       ;;
