@@ -221,7 +221,7 @@ _image_hilang() {
 # Urutan: cache lokal → bundle infra *.tar.gz → instruksi manual / pull.
 _ensure_infra_images() {
   local infra_images=() svc img
-  for svc in postgres minio redis pycsw nginx; do
+  for svc in $(_infra_services) nginx; do
     img="$(_compose_image "$svc")"
     if [[ -z "$img" ]]; then
       err "Image layanan '${svc}' tidak terbaca dari docker-compose.yml."
@@ -232,6 +232,20 @@ _ensure_infra_images() {
 
   local missing=()
   mapfile -t missing < <(_image_hilang "${infra_images[@]}")
+
+  # GeoServer bawaan punya bundle rilis sendiri (geomdb-hub-vX.Y.Z-geoserver.tar.gz) — muat dulu
+  # bila image-nya belum ada, sebelum mencari bundle infra biasa.
+  local gs_img gs_tar
+  gs_img="$(_compose_image geoserver)"
+  if _gs_enabled && [[ " ${missing[*]} " == *" ${gs_img} "* ]]; then
+    gs_tar="$(ls geomdb-hub-*-geoserver.tar.gz 2>/dev/null | sort -rV | head -1)"
+    if [[ -n "$gs_tar" ]]; then
+      info "Memuat image GeoServer dari ${gs_tar} (bisa beberapa menit)..."
+      docker load < "$gs_tar"
+      mapfile -t missing < <(_image_hilang "${infra_images[@]}")
+    fi
+  fi
+
   if [[ ${#missing[@]} -eq 0 ]]; then
     ok "Semua image infra tersedia di cache lokal."
     return 0
@@ -289,12 +303,12 @@ _ensure_infra_images() {
   echo "    # Atau unduh geomdb-hub-vX.Y.Z-infra.tar.gz dari halaman rilis versi yang sama."
   echo ""
   echo -e "  ${W}Opsi B — Pull langsung di server ini (butuh internet sementara):${NC}"
-  echo "    docker compose pull postgres redis minio pycsw"
+  echo "    docker compose pull $(_infra_services) nginx"
   echo ""
   read -rp "  Pull image infra sekarang via internet? [Y/n]: " _pull_infra
   if [[ ! "${_pull_infra,,}" =~ ^n ]]; then
     info "Menarik image infra dari internet (bisa beberapa menit)..."
-    if docker compose pull postgres redis minio pycsw nginx; then
+    if docker compose pull $(_infra_services) nginx; then
       ok "Image infra berhasil di-pull."
       return 0
     fi
@@ -403,6 +417,15 @@ _apply_install_method() {
       export GEOMDB_MIGRATE_IMAGE="${GEOMDB_MIGRATE_IMAGE:-${_reg_base}/migrate}"
       export GEOMDB_EXT_SERV_IMAGE="${GEOMDB_EXT_SERV_IMAGE:-${_reg_base}/ext-serv}"
 
+      # Tag "latest" di registry juga ditulis build 1.1.x (release/1.1.x) — isinya bisa
+      # aplikasi 1.1.x. Jalur 1.2.x memasang tag SHA build 1.2.x lewat GEOMDB_IMAGE_TAG.
+      if [[ "${GEOMDB_IMAGE_TAG:-latest}" == "latest" ]]; then
+        warn "GEOMDB_IMAGE_TAG=latest — di registry, tag ini juga dipakai build 1.1.x."
+        echo "  Isi GEOMDB_IMAGE_TAG di .env dengan SHA commit build 1.2.x yang akan dipasang."
+        read -rp "  Tetap menarik tag latest? (y/N): " _j
+        [[ "${_j,,}" == "y" ]] || { warn "Dibatalkan."; return 1; }
+      fi
+
       local _registry_host
       _registry_host="$(echo "${GEOMDB_APP_IMAGE}" | cut -d/ -f1)"
       # Login HANYA bila token diisi (image privat). Image publik → pull anonim.
@@ -459,7 +482,7 @@ _apply_install_method() {
       local _lf
       for _lf in "${_local_files[@]}"; do
         local _fver
-        _fver=$(echo "$_lf" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+        _fver=$(echo "$_lf" | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+(-dev)?' | head -1)
         [[ -z "$_fver" ]] && continue
         _local_ver_map[$_fver]+="${_lf}|"
       done
@@ -500,8 +523,17 @@ _apply_install_method() {
         fi
       done
 
+      # ── 4b. Branch v1.2.x hanya memasang versi 1.2.x ───────────────────
+      # Rilis 1.1.x ada di repo rilis yang sama. Migrate 1.1.x di atas database 1.2.x ingin
+      # menghapus tabel 1.2.x (dan sudah melepas indeks pencarian sebelum gagal) — jangan
+      # sampai versi 1.1.x terpilih dari branch ini. Untuk 1.1.x pakai branch main.
+      for _v in "${!_ver_source[@]}"; do
+        [[ "$_v" == v1.2.* ]] || unset "_ver_source[$_v]"
+      done
+
       if [[ ${#_ver_source[@]} -eq 0 ]]; then
-        err "Tidak ada versi tersedia (lokal maupun GitHub). Salin geomdb-hub-*.tar.gz ke folder ini."
+        err "Tidak ada versi 1.2.x tersedia (lokal maupun GitHub)."
+        err "Salin geomdb-hub-v1.2.*.tar.gz ke folder ini. Untuk versi 1.1.x: git checkout main."
         return 1
       fi
 
@@ -613,7 +645,41 @@ _apply_install_method() {
       fi
 
       info "Memuat image dari ${tarfile} (bisa beberapa menit)..."
-      docker load < "$tarfile"
+
+      # Integritas diperiksa DULU. Berkas 400+ MB kerap terpotong saat diunduh
+      # atau disalin, dan `docker load` menolaknya dengan "unrecognized image
+      # format" — pesan yang tidak menyebut sebab sebenarnya.
+      if [[ "$tarfile" == *.gz ]] && ! gzip -t "$tarfile" 2>/dev/null; then
+        err "Berkas ${tarfile} rusak atau terpotong (uji gzip gagal)."
+        echo "  Ukuran sekarang: $(du -h "$tarfile" 2>/dev/null | cut -f1)"
+        echo "  Unduh ulang berkasnya, lalu jalankan deploy lagi."
+        return 1
+      fi
+
+      # Exit status WAJIB diperiksa. Sebelumnya centang hijau dicetak tanpa syarat,
+      # sehingga docker load yang gagal tetap dilaporkan berhasil — lalu compose
+      # jatuh menarik image dari registry, dan di server tanpa internet gejalanya
+      # muncul sebagai "migrate butuh internet". Sebabnya sama sekali bukan itu.
+      if ! docker load < "$tarfile"; then
+        err "Gagal memuat image dari ${tarfile}."
+        echo "  Image TIDAK tersedia secara lokal. Tanpa internet, langkah berikutnya"
+        echo "  akan gagal saat mencoba menarik image dari registry."
+        return 1
+      fi
+
+      # Pastikan image yang dibutuhkan benar-benar ada sesudah load — `docker load`
+      # bisa sukses untuk sebagian arsip namun tidak memuat semua tag.
+      local wajib=(geomdb-app:latest geomdb-migrate:latest geomdb-ext-serv:latest)
+      local hilang=()
+      for img in "${wajib[@]}"; do
+        docker image inspect "$img" >/dev/null 2>&1 || hilang+=("$img")
+      done
+      if (( ${#hilang[@]} )); then
+        err "Image berikut tidak ada setelah load: ${hilang[*]}"
+        echo "  Kemungkinan arsipnya tidak lengkap. Unduh ulang berkas installer."
+        return 1
+      fi
+
       ok "Image berhasil dimuat dari ${tarfile}."
       _retag_tarball_to_env
       ;;
@@ -722,6 +788,117 @@ _selaraskan_bind_env() {
     [[ "${_un:-true}" == "false" ]] && _ab="0.0.0.0"
     printf '\n# Alamat host port aplikasi (PORT_APP). 127.0.0.1 bila diakses lewat Nginx di server ini\n# (Docker maupun Nginx host); 0.0.0.0 bila diakses langsung tanpa Nginx, atau Nginx berada\n# di server lain (lebih aman: IP LAN server ini).\nAPP_BIND=%s\n' "$_ab" >> .env
     info "APP_BIND=${_ab} ditambahkan ke .env."
+  fi
+}
+
+# ─── GeoServer bawaan (opsional, profile compose "geoserver") ─────────────────
+# Set satu KEY di .env: ganti barisnya bila ada, tambahkan bila belum. Isi ditulis ulang ke
+# berkas yang sama (cat >) agar izin/kepemilikan .env tidak berubah.
+_env_put() {
+  local key="$1" val="$2" file="${3:-.env}" tmp
+  [[ -f "$file" ]] || : > "$file"
+  if grep -qE "^${key}=" "$file"; then
+    tmp="$(mktemp)"
+    awk -v k="$key" -v v="$val" 'index($0, k "=") == 1 { print k "=" v; next } { print }' "$file" > "$tmp" \
+      && cat "$tmp" > "$file"
+    rm -f "$tmp"
+  else
+    printf '%s=%s\n' "$key" "$val" >> "$file"
+  fi
+}
+
+_gs_enabled() {
+  [[ "$(_env_file_value .env GEOSERVER_ENABLED | tr -d ' \r' | tr '[:upper:]' '[:lower:]')" == "true" ]]
+}
+
+# Layanan infra yang di-pull/dijalankan deploy: GeoServer ikut bila diaktifkan.
+_infra_services() {
+  local s="postgres redis minio pycsw"
+  _gs_enabled && s+=" geoserver"
+  echo "$s"
+}
+
+# Selaraskan .env dengan GEOSERVER_ENABLED (dipanggil sebelum container dijalankan):
+#   aktif    → rahasia dibuat bila belum ada (GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD),
+#              GEOSERVER_PUBLIC_URL diturunkan dari origin NEXT_PUBLIC_APP_URL bila kosong,
+#              "geoserver" ditambahkan ke COMPOSE_PROFILES.
+#   nonaktif → "geoserver" dicabut dari COMPOSE_PROFILES (container dihapus oleh
+#              --remove-orphans; data di volume geoserver_data & database tetap ada).
+# COMPOSE_PROFILES juga diekspor ke shell: nilai lama hasil load_env (set -a) akan menang atas
+# .env bagi docker compose.
+_geoserver_sync_env() {
+  [[ -f .env ]] || return 0
+  local profiles baru v
+  profiles="$(_env_file_value .env COMPOSE_PROFILES | tr -d ' \r')"
+  if _gs_enabled; then
+    v="$(_env_file_value .env GEOSERVER_ADMIN_PASSWORD)"
+    [[ -n "$v" ]] || { _env_put GEOSERVER_ADMIN_PASSWORD "$(openssl rand -hex 24)"; ok "GEOSERVER_ADMIN_PASSWORD dibuat di .env."; }
+    v="$(_env_file_value .env GEODATA_DB_PASSWORD)"
+    [[ -n "$v" ]] || { _env_put GEODATA_DB_PASSWORD "$(openssl rand -hex 24)"; ok "GEODATA_DB_PASSWORD dibuat di .env."; }
+    v="$(_env_file_value .env GEOSERVER_PUBLIC_URL)"
+    if [[ -z "$v" ]]; then
+      local origin
+      origin="$(_env_file_value .env NEXT_PUBLIC_APP_URL | sed -E 's#^(https?://[^/]+).*#\1#')"
+      if [[ "$origin" =~ ^https?://[^/]+$ ]]; then
+        _env_put GEOSERVER_PUBLIC_URL "\"${origin}/geoserver\""
+        ok "GEOSERVER_PUBLIC_URL=${origin}/geoserver"
+      else
+        warn "GEOSERVER_PUBLIC_URL belum diisi (NEXT_PUBLIC_APP_URL tidak terbaca) — isi manual di .env."
+      fi
+    fi
+    if [[ ",${profiles}," != *",geoserver,"* ]]; then
+      baru="${profiles:+${profiles},}geoserver"
+      _env_put COMPOSE_PROFILES "$baru"
+      profiles="$baru"
+    fi
+  elif [[ ",${profiles}," == *",geoserver,"* ]]; then
+    profiles="$(tr ',' '\n' <<< "$profiles" | grep -vx 'geoserver' | paste -sd, -)"
+    _env_put COMPOSE_PROFILES "$profiles"
+  fi
+  export COMPOSE_PROFILES="$profiles"
+  export GEOSERVER_ADMIN_PASSWORD="$(_env_file_value .env GEOSERVER_ADMIN_PASSWORD)"
+  export GEOSERVER_PUBLIC_URL="$(_env_file_value .env GEOSERVER_PUBLIC_URL)"
+}
+
+# Menu g — aktifkan / nonaktifkan GeoServer bawaan.
+fn_geoserver_menu() {
+  [[ -f .env ]] || { err "Belum ada .env — jalankan menu 9 (Generate .env) dulu."; return; }
+  echo -e "\n${W}  GeoServer bawaan${NC}"
+  echo "  ─────────────────────────────"
+  if _gs_enabled; then echo -e "  Status     : ${G}AKTIF${NC}"; else echo -e "  Status     : nonaktif"; fi
+  echo "  Image      : $(_compose_image geoserver)"
+  echo "  URL publik : $(_env_file_value .env GEOSERVER_PUBLIC_URL)"
+  echo -e "  ${DIM}Butuh ±1–1,5 GB RAM. Publik hanya layanan OWS lewat nginx (/geoserver/);${NC}"
+  echo -e "  ${DIM}UI web GeoServer lewat SSH tunnel ke 127.0.0.1:${PORT_GEOSERVER:-8600}.${NC}"
+  echo ""
+  if _gs_enabled; then
+    read -rp "  Nonaktifkan GeoServer bawaan? Data di volume geoserver_data tetap tersimpan. (y/N): " _j
+    [[ "${_j,,}" == "y" ]] || return
+    _env_put GEOSERVER_ENABLED false
+    _geoserver_sync_env
+    docker compose --profile geoserver rm -sf geoserver >/dev/null 2>&1 && ok "Container GeoServer dihentikan."
+    info "Menerapkan perubahan ke aplikasi..."
+    docker compose up -d --no-deps app && ok "GeoServer bawaan dinonaktifkan."
+  else
+    read -rp "  Aktifkan GeoServer bawaan? (y/N): " _j
+    [[ "${_j,,}" == "y" ]] || return
+    _env_put GEOSERVER_ENABLED true
+    _geoserver_sync_env
+    if ! docker image inspect "$(_compose_image geoserver)" &>/dev/null; then
+      local _gs_tar
+      _gs_tar="$(ls geomdb-hub-*-geoserver.tar.gz 2>/dev/null | sort -rV | head -1)"
+      if [[ -n "$_gs_tar" ]]; then
+        info "Memuat image GeoServer dari ${_gs_tar}..."
+        docker load < "$_gs_tar"
+      else
+        info "Menarik image GeoServer (sekali, ±500 MB)..."
+        docker compose pull geoserver || { err "Gagal pull image GeoServer. Periksa internet, atau letakkan geomdb-hub-vX.Y.Z-geoserver.tar.gz (aset rilis) di folder ini."; return 1; }
+      fi
+    fi
+    docker compose up -d geoserver && ok "Container GeoServer berjalan (siap ±1–2 menit)."
+    info "Menyiapkan database data spasial & menerapkan konfigurasi ke aplikasi..."
+    docker compose up migrate && docker compose up -d --no-deps app \
+      && ok "GeoServer bawaan aktif. Status penyiapan: menu admin «GeoServer Bawaan»."
   fi
 }
 
@@ -846,16 +1023,17 @@ fn_deploy() {
   confirm_production "deploy ke production" || return
   load_env
   _selaraskan_bind_env
+  _geoserver_sync_env
 
   # Pilih cara instalasi image aplikasi
   _pick_install_method
 
   # 1. Infra (postgres, redis, minio, pycsw)
   # Mode tarball (offline): skip pull — gunakan image yang sudah ada di cache lokal.
-  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx
+  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx (+ geoserver bila aktif)
   if [[ "${INSTALL_METHOD:-local}" != "tarball" ]]; then
     info "Pull image infra terbaru..."
-    docker compose pull postgres redis minio pycsw nginx
+    docker compose pull $(_infra_services) nginx
   else
     info "Mode offline (tarball) — memeriksa cache image infra..."
     _ensure_infra_images || return 1
@@ -868,7 +1046,7 @@ fn_deploy() {
   local backup_rc=0
   _backup_sebelum_deploy || backup_rc=$?
   [[ $backup_rc -eq 1 ]] && return 1
-  docker compose up -d --remove-orphans postgres redis minio pycsw
+  docker compose up -d --remove-orphans $(_infra_services)
   ok "Infra containers running."
 
   # 2. Siapkan image app/migrate/ext-serv
@@ -2080,6 +2258,7 @@ fn_ssl_menu() {
 fn_deploy_local() {
   load_env
   _selaraskan_bind_env
+  _geoserver_sync_env
 
   local port="${PORT_APP:-3000}"
   echo -e "\n${W}  Deploy Lokal${NC} — akses di ${C}http://localhost:${port}${NC}"
@@ -2090,10 +2269,10 @@ fn_deploy_local() {
 
   # 1. Infra (postgres, redis, minio, pycsw)
   # Mode tarball (offline): skip pull — gunakan image yang sudah ada di cache lokal.
-  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx
+  # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx (+ geoserver bila aktif)
   if [[ "${INSTALL_METHOD:-local}" != "tarball" ]]; then
     info "Pull image infra terbaru..."
-    docker compose pull postgres redis minio pycsw nginx
+    docker compose pull $(_infra_services) nginx
   else
     info "Mode offline (tarball) — memeriksa cache image infra..."
     _ensure_infra_images || return 1
@@ -2106,7 +2285,7 @@ fn_deploy_local() {
   local backup_rc=0
   _backup_sebelum_deploy || backup_rc=$?
   [[ $backup_rc -eq 1 ]] && return 1
-  docker compose up -d --remove-orphans postgres redis minio pycsw
+  docker compose up -d --remove-orphans $(_infra_services)
   ok "Infra containers running."
 
   # 2. Siapkan image app/migrate/ext-serv
@@ -3649,6 +3828,24 @@ DOCKER_INTERNAL_HOST=host.docker.internal
 # Kosongkan jika geomdb tidak dijalankan bersama geoportal.
 GEOPORTAL_NETWORK=${GEOPORTAL_NETWORK}
 
+# ─── GeoServer bawaan (opsional) ─────────────────────────────
+# Server peta milik geomdb-hub sendiri (WMS/WFS/WCS), butuh ±1–1,5 GB RAM.
+# Aktif/nonaktif lewat deploy.sh menu "g" — menu itu sekaligus membuat
+# GEOSERVER_ADMIN_PASSWORD & GEODATA_DB_PASSWORD, mengisi GEOSERVER_PUBLIC_URL
+# (origin aplikasi + /geoserver) dan COMPOSE_PROFILES=geoserver.
+GEOSERVER_ENABLED=false
+$( # Key opsional GeoServer: tidak dipancarkan saat generate (diisi menu "g"), tetapi
+   # pola echo di bawah membuat Verifikasi .env mengenalinya — tidak ditandai "asing".
+   [[ -n "${GS_PUBLIC_URL:-}" ]]       && echo "GEOSERVER_PUBLIC_URL=${GS_PUBLIC_URL}"
+   [[ -n "${GS_ADMIN_PASSWORD:-}" ]]   && echo "GEOSERVER_ADMIN_PASSWORD=${GS_ADMIN_PASSWORD}"
+   [[ -n "${GS_ADMIN_USER:-}" ]]       && echo "GEOSERVER_ADMIN_USER=${GS_ADMIN_USER}"
+   [[ -n "${GS_GEODATA_PASSWORD:-}" ]] && echo "GEODATA_DB_PASSWORD=${GS_GEODATA_PASSWORD}"
+   [[ -n "${GS_JAVA_OPTS:-}" ]]        && echo "GEOSERVER_JAVA_OPTS=${GS_JAVA_OPTS}"
+   [[ -n "${GS_PORT:-}" ]]             && echo "PORT_GEOSERVER=${GS_PORT}"
+   [[ -n "${GS_CORS:-}" ]]             && echo "GEOSERVER_CORS_ORIGINS=${GS_CORS}"
+   [[ -n "${GS_PROFILES:-}" ]]         && echo "COMPOSE_PROFILES=${GS_PROFILES}"
+   true )
+
 # ─── ext-serv (Email + WhatsApp API) ─────────────────────────
 EXT_SERV_URL="http://localhost:${P_EXT}"
 EXT_SERV_API_KEY="${SHARED_KEY}"
@@ -3816,6 +4013,7 @@ EXTENV
 fn_start_containers() {
   load_env
   _selaraskan_bind_env
+  _geoserver_sync_env
   echo -e "\n${W}  Start/Restart Containers${NC} — tanpa rebuild image"
   echo "  ─────────────────────────────"
   echo -e "  ${DIM}Gunakan menu ini jika container mati (server reboot, docker stop, dsb).${NC}"
@@ -3838,7 +4036,7 @@ fn_start_containers() {
     2)
       info "Menjalankan containers tanpa nginx..."
       # Tanpa Nginx: aplikasi diakses langsung via port, jadi port app dibuka ke jaringan.
-      APP_BIND=0.0.0.0 docker compose up -d --remove-orphans --scale nginx=0 postgres redis minio pycsw app migrate ext-serv
+      APP_BIND=0.0.0.0 docker compose up -d --remove-orphans --scale nginx=0 $(_infra_services) app migrate ext-serv
       ok "Containers running (tanpa nginx)."
       echo ""
       echo -e "  ${W}Akses aplikasi: ${C}http://$(hostname -I | awk '{print $1}'):${PORT_APP:-3000}${NC}"
@@ -4470,6 +4668,7 @@ main_menu() {
     echo "  │  q. Verifikasi ulang dokumen QA              │"
     echo "  │  t. Pra-render thumbnail katalog             │"
     echo "  │  8. Konfigurasi SSL                          │"
+    echo "  │  g. GeoServer bawaan (aktif/nonaktif)        │"
     echo "  │  b. Backup & Restore                         │"
     echo "  │  0. Keluar                                   │"
     echo "  └─────────────────────────────────────────────┘"
@@ -4491,6 +4690,7 @@ main_menu() {
       q|Q) fn_fix_qa_atasan ;;
       t|T) fn_prerender_thumb ;;
       8) fn_ssl_menu ;;
+      g|G) fn_geoserver_menu ;;
       b|B) fn_backup_menu ;;
       0) echo -e "${G}  Sampai jumpa!${NC}\n"; exit 0 ;;
       *) warn "Pilihan tidak valid." ;;

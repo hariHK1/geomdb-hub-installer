@@ -2,6 +2,12 @@
 
 Aplikasi web manajemen metadata geospasial berbasis standar **SNI ISO 19115-3 / ISO 19139**. Mendukung input metadata, alur review/penerbitan, QC/QE/QA dengan tanda tangan digital, integrasi layanan GeoServer/ArcGIS, dan katalog publik OGC CSW.
 
+> **Branch `v1.2.x` — jalur pengembangan 1.2.x, belum untuk produksi.** Instansi memakai branch
+> `main` (1.1.x). Daftar versi di `deploy.sh` branch ini hanya menampilkan rilis 1.2.x, dan mode
+> registry meminta tag SHA build 1.2.x (`GEOMDB_IMAGE_TAG`) karena tag `latest` juga dipakai build
+> 1.1.x. Jangan memasang aplikasi 1.1.x di atas database yang sudah 1.2.x: migrate 1.1.x akan
+> mencoba menghapus tabel 1.2.x.
+
 ---
 
 Dokumen terkait: [THUMBNAIL.md](THUMBNAIL.md) — empat lapis jalur thumbnail dan
@@ -466,6 +472,22 @@ Setiap perubahan status memicu notifikasi:
 | Nginx 1.27              | Reverse proxy, SSL termination                                   |
 | Certbot                 | Let's Encrypt otomatis, atau sertifikat komersial                |
 | ext-serv                | Microservice internal: email (SMTP) + WhatsApp (whatsapp-web.js) |
+| GeoServer 2.28 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver` — lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
+
+### GeoServer Bawaan (opsional)
+
+Server peta milik geomdb-hub sendiri, agar geomdb-hub bisa menjadi geoportal penuh (metadata +
+layanan peta). **Tahap saat ini: infrastruktur** — unggah & publikasi data menyusul.
+
+| Bagian | Keterangan |
+| ------ | ---------- |
+| Aktif/nonaktif | `deploy.sh` menu **g**. Menu ini mengisi `GEOSERVER_ENABLED`, membuat `GEOSERVER_ADMIN_PASSWORD` & `GEODATA_DB_PASSWORD`, mengisi `GEOSERVER_PUBLIC_URL` (origin aplikasi + `/geoserver`) dan `COMPOSE_PROFILES=geoserver`. Butuh ±1–1,5 GB RAM tambahan. |
+| Data | Konfigurasi GeoServer di volume `geoserver_data`; data vektor di database PostGIS terpisah `geomdb_geodata` (container `postgres` yang sama), dibuat container `migrate` dengan role **hanya-baca** `geomdb_geoserver`. |
+| Penyiapan otomatis | Saat aplikasi start: workspace `geomdb`, datastore PostGIS `geodata`, WFS hanya-baca (tanpa WFS-T), aturan akses `geomdb.*.r=ADMIN`, lalu terdaftar sebagai **Server Geospasial** "GeoServer Bawaan". Status & tombol *Siapkan / Perbaiki*: menu admin **GeoServer Bawaan**. |
+| Akses publik | Hanya layanan OWS lewat nginx: `/geoserver/ows`, `/wms`, `/wfs`, `/wcs`, `/wmts`, per-workspace/per-layer, `gwc/service`. REST (`/geoserver/rest`) dan UI admin (`/geoserver/web`) **tertutup**. |
+| Layer | Workspace data geomdb-hub **tertutup untuk publik**; layer dibuka per layer setelah metadatanya terbit (tahap unggah data). |
+| UI web admin | `ssh -L 8600:127.0.0.1:8600 user@server`, lalu buka `http://localhost:8600/geoserver/web` (user `admin`, password `GEOSERVER_ADMIN_PASSWORD`). Password dipasang ulang dari `.env` setiap container start. |
+| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,5 GB) — letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
 
 ---
 

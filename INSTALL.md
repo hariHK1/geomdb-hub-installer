@@ -3,6 +3,12 @@
 Panduan ini untuk instalasi menggunakan **image yang sudah dibangun** (dari registry atau file offline).
 Tidak memerlukan source code, Node.js, atau npm.
 
+> **Branch `v1.2.x` — jalur pengembangan 1.2.x, belum untuk produksi.** Instansi memakai branch
+> `main` (1.1.x). Daftar versi di `deploy.sh` branch ini hanya menampilkan rilis 1.2.x, dan mode
+> registry meminta tag SHA build 1.2.x (`GEOMDB_IMAGE_TAG`) karena tag `latest` juga dipakai build
+> 1.1.x. Jangan memasang aplikasi 1.1.x di atas database yang sudah 1.2.x: migrate 1.1.x akan
+> mencoba menghapus tabel 1.2.x.
+
 ## Prasyarat
 
 - Docker Engine 24+ dan Docker Compose V2
@@ -87,6 +93,9 @@ Termasuk dalam kategori ini:
 - `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_PASSWORD`, `EXT_SERV_API_KEY`
 - `SYSTEM_CERT_P12_PATH`, `SYSTEM_CERT_PASSWORD` (auto-TTE)
 - `DB_POOL_MAX`, port-port (`PORT_APP`, dll.)
+- GeoServer bawaan (`GEOSERVER_*`, `GEODATA_DB_PASSWORD`, `COMPOSE_PROFILES`) — **jangan diisi manual**:
+  pakai `bash deploy.sh` → menu **g**, yang membuat password, URL publik, dan profile compose sekaligus
+  menyiapkan database data spasial (container `migrate`).
 - Konfigurasi SMTP, OTP, WhatsApp — **ini dikonfigurasi via UI Admin → Pengaturan Org.**, bukan `.env`
 
 > Mengubah `POSTGRES_PASSWORD`/`REDIS_PASSWORD`/`MINIO_ROOT_PASSWORD` setelah data ada

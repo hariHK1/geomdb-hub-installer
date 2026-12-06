@@ -163,6 +163,47 @@ services:
       retries: 3
       start_period: 30s
 
+  # ─── GeoServer bawaan (opsional, profile "geoserver") ────────────────────────
+  # Aktif bila .env berisi GEOSERVER_ENABLED=true dan COMPOSE_PROFILES memuat "geoserver"
+  # (diatur deploy.sh). Publik hanya lewat nginx (/geoserver/, layanan OWS saja); port di
+  # bawah hanya untuk admin di server (UI web GeoServer lewat SSH tunnel).
+  # Data GeoServer (workspace, style, cache) di volume geoserver_data; data vektor di
+  # database PostGIS geomdb_geodata (lihat prisma/ensure-geodata.ts).
+  geoserver:
+    image: docker.osgeo.org/geoserver:2.28.6
+    container_name: geomdb_geoserver
+    profiles: ["geoserver"]
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      SKIP_DEMO_DATA: "true"
+      GEOSERVER_ADMIN_USER: ${GEOSERVER_ADMIN_USER:-admin}
+      # Sengaja ":-" bukan ":?" — Compose menginterpolasi SELURUH berkas, termasuk layanan
+      # yang profile-nya tidak aktif; ":?" akan menggagalkan instalasi tanpa GeoServer.
+      # deploy.sh membuat password ini sebelum profile "geoserver" diaktifkan.
+      GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:-}
+      # URL yang diiklankan di GetCapabilities (alamat publik lewat nginx).
+      PROXY_BASE_URL: ${GEOSERVER_PUBLIC_URL:-}
+      EXTRA_JAVA_OPTS: ${GEOSERVER_JAVA_OPTS:--Xms256m -Xmx1g}
+      CORS_ENABLED: "true"
+      CORS_ALLOWED_ORIGINS: ${GEOSERVER_CORS_ORIGINS:-*}
+      CORS_ALLOWED_METHODS: "GET,POST,HEAD,OPTIONS"
+      # Tomcat berjalan sebagai user non-root (uid 999); kepemilikan folder memakai bawaan image.
+      RUN_UNPRIVILEGED: "true"
+    volumes:
+      - geoserver_data:/opt/geoserver_data
+    ports:
+      - "${INTERNAL_BIND:-127.0.0.1}:${PORT_GEOSERVER:-8600}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/geoserver/web/wicket/resource/org.geoserver.web.GeoServerBasePage/img/logo.png || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
   # ─── DB Migrator (runs once, then exits) ────────────────────────────────────
   # Image prebuilt — di-pull dari registry atau di-load dari tarball offline.
   migrate:
@@ -257,6 +298,10 @@ services:
       # "timeout exceeded when trying to connect" — galat basis data yang
       # sebenarnya tidak ada hubungannya dengan basis data.
       UV_THREADPOOL_SIZE: "${UV_THREADPOOL_SIZE:-16}"
+      # GeoServer bawaan (opsional) — app memanggilnya lewat jaringan internal Docker.
+      # Sengaja TIDAK di depends_on: GeoServer opsional & start lebih lambat; app menyiapkannya
+      # di latar belakang (instrumentation → GeoServerService.siapkanOtomatis).
+      GEOSERVER_INTERNAL_URL: "http://geoserver:8080/geoserver"
     depends_on:
       postgres:
         condition: service_healthy
@@ -333,6 +378,7 @@ volumes:
   certbot_www:
   ext_serv_wa_session:
   ext_serv_uploads:
+  geoserver_data:
 
 networks:
   default:
