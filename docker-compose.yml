@@ -192,6 +192,8 @@ services:
       RUN_UNPRIVILEGED: "true"
     volumes:
       - geoserver_data:/opt/geoserver_data
+      # Raster unggahan Paket Data (COG dari container pengolah) — coverage store GeoTIFF file:///data/raster/…
+      - raster_geodata:/data/raster:ro
     ports:
       - "${INTERNAL_BIND:-127.0.0.1}:${PORT_GEOSERVER:-8600}:8080"
     depends_on:
@@ -233,6 +235,8 @@ services:
       PENGOLAH_BATAS_DETIK: ${PENGOLAH_BATAS_DETIK:-3600}
     volumes:
       - unggahan_geodata:/data/unggahan:ro
+      # COG hasil konversi raster (Fase 6d) — dibaca GeoServer (hanya-baca).
+      - raster_geodata:/data/raster
     depends_on:
       postgres:
         condition: service_healthy
@@ -417,6 +421,7 @@ volumes:
   ext_serv_uploads:
   geoserver_data:
   unggahan_geodata:
+  raster_geodata:
 
 networks:
   default:
