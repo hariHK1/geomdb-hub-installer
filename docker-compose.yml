@@ -295,9 +295,11 @@ services:
     # Generate config sekali di luar container (jalankan di server host):
     #   docker run --rm -v $(pwd)/wgcf:/out virbr3/wgcf:latest \
     #     sh -c "wgcf register --accept-tos && wgcf generate && cp wgcf-profile.conf /out/"
-    # Lalu aktifkan mount di bawah ini:
-    # volumes:
+    # Lalu tambahkan mount ini di bawah "volumes:":
     #   - ./wgcf/wgcf-profile.conf:/etc/warp/wgcf-profile.conf:ro
+    volumes:
+      # Unggahan data Paket Data (Tahap 1) — ditulis per potongan oleh app, dibaca container pengolah.
+      - unggahan_geodata:/data/unggahan
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
