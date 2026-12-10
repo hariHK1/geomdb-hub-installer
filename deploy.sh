@@ -4110,7 +4110,9 @@ _env_wajib_hint() {
       echo "Domain server geo instansi yang resolve ke IP INTERNAL/intranet."
       echo "Host di sini diloloskan SEBELUM cek DNS/IP — pintu keluar ke jaringan"
       echo "internal lewat proksi publik, jadi sebutkan sesempit mungkin."
-      echo "• Pisahkan dengan koma; nama domain saja (tanpa http://, path, port, IP)."
+      echo "• Pisahkan dengan koma; nama domain (tanpa http://, path, port)."
+      echo "• Server intranet tanpa nama domain: tulis IP-nya (10.15.48.13) atau rentangnya"
+      echo "  (10.15.48.0/24) — hanya jaringan internal 10.x, 172.16–31.x, 192.168.x."
       echo "• Titik di depan = semua subdomain (.geoportal.kota.go.id); tanpa titik = host persis."
       echo "• Nilai ini MENGGANTI bawaan .big.go.id,.ina-sdi.or.id — sertakan lagi bila masih perlu."
       echo "• Jangan isi .go.id: siapa pun yang menguasai satu subdomain .go.id bisa masuk."
@@ -4133,6 +4135,35 @@ _env_wajib_hint() {
       echo "Berlaku untuk aplikasi v1.1.36 ke atas."
       ;;
   esac
+}
+
+# IPv4 atau CIDR (prefiks /8–/32) yang seluruhnya berada di jaringan internal RFC-1918 — sama dengan
+# yang dibuka aplikasi (src/lib/validate-url.ts). Alasan penolakan ke stderr.
+_ip_internal_sah() {
+  local e="$1" ip pref a b c d2 n mask net bc
+  if [[ ! "$e" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})(/([0-9]{1,2}))?$ ]]; then
+    echo "\"$e\" bukan alamat IPv4 / rentang CIDR yang sah (mis. 10.15.48.13 atau 10.15.48.0/24)." >&2; return 1
+  fi
+  a=${BASH_REMATCH[1]}; b=${BASH_REMATCH[2]}; c=${BASH_REMATCH[3]}; d2=${BASH_REMATCH[4]}; pref=${BASH_REMATCH[6]:-32}
+  if (( a > 255 || b > 255 || c > 255 || d2 > 255 || pref < 8 || pref > 32 )); then
+    echo "\"$e\" bukan alamat IPv4 / rentang CIDR yang sah (prefiks /8 sampai /32)." >&2; return 1
+  fi
+  if (( a == 127 || a == 0 || (a == 169 && b == 254) )); then
+    echo "\"$e\" adalah alamat server ini sendiri / khusus jaringan (loopback, link-local) — tidak bisa diizinkan." >&2; return 1
+  fi
+  n=$(( (a << 24) | (b << 16) | (c << 8) | d2 ))
+  mask=$(( (0xffffffff << (32 - pref)) & 0xffffffff ))
+  net=$(( n & mask )); bc=$(( net | (~mask & 0xffffffff) ))
+  # Seluruh rentang (alamat awal & akhir) wajib di dalam 10/8, 172.16/12, atau 192.168/16.
+  local -a jaringan=("$(( 10 << 24 )) 8" "$(( (172 << 24) | (16 << 16) )) 12" "$(( (192 << 24) | (168 << 16) )) 16")
+  local j jn jp jm
+  for j in "${jaringan[@]}"; do
+    read -r jn jp <<< "$j"
+    jm=$(( (0xffffffff << (32 - jp)) & 0xffffffff ))
+    if (( pref >= jp && (net & jm) == jn && (bc & jm) == jn )); then return 0; fi
+  done
+  echo "\"$e\" bukan jaringan internal (10.x, 172.16–31.x, 192.168.x) — IP publik tidak perlu dicantumkan." >&2
+  return 1
 }
 
 # Rapikan + validasi isian satu kunci wajib. Nilai bersih ke stdout (return 0),
@@ -4159,11 +4190,17 @@ _env_wajib_normalisasi() {
     # Aplikasi mencocokkan host === d atau host.endsWith('.' + d); titik di
     # depan membuat entri ArcGIS tidak pernah cocok — buang saja.
     if [[ "$k" == ARCGIS_PROBE_DOMAINS ]]; then d="${d#.}"; inti="$d"; else inti="${d#.}"; fi
+    if [[ "$inti" =~ ^[0-9./]+$ ]]; then
+      # SSRF_TRUSTED_DOMAINS boleh berisi IPv4/CIDR jaringan internal (aplikasi v1.1.43+); kunci lain tidak.
+      if [[ "$k" != SSRF_TRUSTED_DOMAINS ]]; then
+        echo "\"$d\" adalah alamat IP — isi nama domainnya." >&2; return 1
+      fi
+      _ip_internal_sah "$inti" || return 1
+      [[ ",$hasil," == *",$inti,"* ]] || hasil+="${hasil:+,}$inti"
+      continue
+    fi
     if [[ ! "$inti" =~ $re ]]; then
       echo "\"$d\" bukan nama domain yang sah (tanpa http://, path, port, atau *)." >&2; return 1
-    fi
-    if [[ "$inti" =~ ^[0-9.]+$ ]]; then
-      echo "\"$d\" adalah alamat IP — isi nama domainnya." >&2; return 1
     fi
     if [[ "$k" == SSRF_TRUSTED_DOMAINS ]] && { [[ "$publik" == *" $inti "* ]] || [[ "$d" == .* && "$inti" != *.* ]]; }; then
       echo "\"$d\" terlalu luas — mencakup domain milik pihak lain. Sebutkan domain instansi sendiri." >&2; return 1
