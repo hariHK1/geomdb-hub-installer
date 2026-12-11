@@ -170,7 +170,8 @@ services:
   # Data GeoServer (workspace, style, cache) di volume geoserver_data; data vektor di
   # database PostGIS geomdb_geodata (lihat prisma/ensure-geodata.ts).
   geoserver:
-    image: docker.osgeo.org/geoserver:2.28.6
+    # 3.0.2.1 = GeoServer 3.0.2 dengan image dasar diperbarui (Tomcat 11.0.29, JDK 21.0.13).
+    image: docker.osgeo.org/geoserver:3.0.2.1
     container_name: geomdb_geoserver
     profiles: ["geoserver"]
     restart: unless-stopped
@@ -184,6 +185,9 @@ services:
       GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:-}
       # URL yang diiklankan di GetCapabilities (alamat publik lewat nginx).
       PROXY_BASE_URL: ${GEOSERVER_PUBLIC_URL:-}
+      # X-Forwarded-For hanya dipercaya dari jaringan compose (nginx/app). Bawaan GeoServer 3.0.2 / 2.28.6
+      # hanya mempercayai loopback, sehingga alamat klien di log & aturan berbasis IP selalu alamat nginx.
+      GEOSERVER_TRUSTED_PROXIES: ${GEOMDB_SUBNET:-192.168.200.0/24}
       EXTRA_JAVA_OPTS: ${GEOSERVER_JAVA_OPTS:--Xms256m -Xmx1g}
       CORS_ENABLED: "true"
       CORS_ALLOWED_ORIGINS: ${GEOSERVER_CORS_ORIGINS:-*}

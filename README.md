@@ -472,7 +472,7 @@ Setiap perubahan status memicu notifikasi:
 | Nginx 1.27              | Reverse proxy, SSL termination                                   |
 | Certbot                 | Let's Encrypt otomatis, atau sertifikat komersial                |
 | ext-serv                | Microservice internal: email (SMTP) + WhatsApp (whatsapp-web.js) |
-| GeoServer 2.28 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver` — lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
+| GeoServer 3.0 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver` — lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
 
 ### GeoServer Bawaan (opsional)
 
