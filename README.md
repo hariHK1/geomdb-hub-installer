@@ -477,7 +477,8 @@ Setiap perubahan status memicu notifikasi:
 ### GeoServer Bawaan (opsional)
 
 Server peta milik geomdb-hub sendiri, agar geomdb-hub bisa menjadi geoportal penuh (metadata +
-layanan peta). **Tahap saat ini: infrastruktur** — unggah & publikasi data menyusul.
+layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Paket Data**, diterbitkan sebagai layer di workspace
+`geomdb`, dan baru terbuka untuk publik setelah metadatanya terbit.
 
 | Bagian | Keterangan |
 | ------ | ---------- |
