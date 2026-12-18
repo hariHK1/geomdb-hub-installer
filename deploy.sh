@@ -2086,8 +2086,26 @@ server {
         proxy_busy_buffers_size 512k;
     }
 
-    # ─── Ubin peta: DEM peta 3D & basemap RBI (zona sendiri, harus di atas Public API) ──
-    location ~ ^(?:/[^/]+)?/api/public/(?:dem|rbi)/ {
+    # ─── Ubin peta: DEM peta 3D, basemap RBI & OpenFreeMap (zona sendiri, di atas Public API) ──
+    # DEM & OpenFreeMap juga disimpan di cache nginx (cache_ubin di nginx.conf).
+    location ~ ^(?:/[^/]+)?/api/public/(?:dem|ofm)/ {
+        limit_req zone=ubin burst=300 nodelay;
+        proxy_cache           cache_ubin;
+        proxy_cache_key       $request_uri;
+        proxy_cache_valid     200 30d;
+        proxy_cache_lock      on;
+        proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+        proxy_ignore_headers  Vary;
+        add_header X-Cache-Status $upstream_cache_status;
+        proxy_pass         http://nextjs;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto https;
+        proxy_read_timeout 30s;
+    }
+    location ~ ^(?:/[^/]+)?/api/public/rbi/ {
         limit_req zone=ubin burst=300 nodelay;
         proxy_pass         http://nextjs;
         proxy_http_version 1.1;
