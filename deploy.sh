@@ -909,6 +909,34 @@ _gs_cek_spesifikasi() {
   fi
 }
 
+# GeoWebCache GeoServer bawaan: cache ubin WAJIB mengikuti aturan akses layer (securityEnabled di
+# gwc-gs.xml; bawaan GeoServer false). Aplikasi menampilkan layer bawaan sebagai ubin GWC, dan layer
+# yang ditutup (metadata ditarik) tidak boleh tetap tersaji dari cache. Berkas dibuat GeoServer saat
+# start pertama, jadi ditunggu sebentar; diubah dengan uid pemilik berkas (RUN_UNPRIVILEGED → 999),
+# lalu GeoServer di-restart sekali. Idempoten: tidak melakukan apa-apa bila sudah aktif.
+_gs_amankan_gwc() {
+  _gs_enabled || return 0
+  local f=/opt/geoserver_data/gwc-gs.xml uid i
+  for i in $(seq 1 36); do
+    docker compose exec -T geoserver test -f "$f" >/dev/null 2>&1 && break
+    sleep 5
+  done
+  if ! docker compose exec -T geoserver test -f "$f" >/dev/null 2>&1; then
+    warn "GeoWebCache: ${f} belum ada (GeoServer belum siap). Jalankan deploy/menu g sekali lagi nanti."
+    return 0
+  fi
+  docker compose exec -T geoserver grep -q '<securityEnabled>true</securityEnabled>' "$f" 2>/dev/null && return 0
+  uid="$(docker compose exec -T geoserver stat -c %u "$f" 2>/dev/null | tr -d '\r')"
+  if docker compose exec -T -u "${uid:-999}" geoserver sed -i \
+       's#<securityEnabled>false</securityEnabled>#<securityEnabled>true</securityEnabled>#' "$f" \
+     && docker compose exec -T geoserver grep -q '<securityEnabled>true</securityEnabled>' "$f" 2>/dev/null; then
+    docker compose restart geoserver >/dev/null 2>&1 \
+      && ok "GeoWebCache: cache ubin kini mengikuti aturan akses layer (GeoServer di-restart)."
+  else
+    warn "GeoWebCache: gagal menyalakan securityEnabled di ${f}; atur manual lewat UI GeoServer (Tile Caching → Caching Defaults → Enable Data Security)."
+  fi
+}
+
 # Menu g — aktifkan / nonaktifkan GeoServer bawaan.
 # Batal → return 0: deploy.sh berjalan dengan set -e, status bukan nol dari menu akan menutup skrip.
 fn_geoserver_menu() {
@@ -952,6 +980,7 @@ fn_geoserver_menu() {
     info "Menyiapkan database data spasial..."
     docker compose up migrate || { err "Migrasi gagal — lihat log di atas."; return 0; }
     docker compose up -d geoserver pengolah && ok "Container GeoServer & pengolah berjalan (GeoServer siap ±1–2 menit)."
+    _gs_amankan_gwc
     info "Menerapkan konfigurasi ke aplikasi..."
     docker compose up -d --no-deps app \
       && ok "GeoServer bawaan aktif. Status penyiapan: menu admin «GeoServer Bawaan»."
@@ -1104,6 +1133,7 @@ fn_deploy() {
   [[ $backup_rc -eq 1 ]] && return 1
   docker compose up -d --remove-orphans $(_infra_services)
   ok "Infra containers running."
+  _gs_amankan_gwc
 
   # 2. Siapkan image app/migrate/ext-serv
   if [[ "${INSTALL_METHOD:-local}" == "local" ]]; then
@@ -2355,6 +2385,7 @@ fn_deploy_local() {
   [[ $backup_rc -eq 1 ]] && return 1
   docker compose up -d --remove-orphans $(_infra_services)
   ok "Infra containers running."
+  _gs_amankan_gwc
 
   # 2. Siapkan image app/migrate/ext-serv
   if [[ "${INSTALL_METHOD:-local}" == "local" ]]; then
@@ -4109,6 +4140,7 @@ fn_start_containers() {
       # Tanpa Nginx: aplikasi diakses langsung via port, jadi port app dibuka ke jaringan.
       APP_BIND=0.0.0.0 docker compose up -d --remove-orphans --scale nginx=0 $(_infra_services) app migrate ext-serv
       ok "Containers running (tanpa nginx)."
+      _gs_amankan_gwc
       echo ""
       echo -e "  ${W}Akses aplikasi: ${C}http://$(hostname -I | awk '{print $1}'):${PORT_APP:-3000}${NC}"
       docker compose ps
