@@ -2056,6 +2056,18 @@ server {
         proxy_busy_buffers_size 512k;
     }
 
+    # ─── Ubin peta: DEM peta 3D & basemap RBI (zona sendiri, harus di atas Public API) ──
+    location ~ ^(?:/[^/]+)?/api/public/(?:dem|rbi)/ {
+        limit_req zone=ubin burst=300 nodelay;
+        proxy_pass         http://nextjs;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $host;
+        proxy_set_header   X-Real-IP         $remote_addr;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto https;
+        proxy_read_timeout 30s;
+    }
+
     # ─── Public API — cacheable oleh browser & CDN ───────────────────────────
     location ~* ^/(api/public/|api/standar/|api/dokumentasi/) {
         limit_req zone=api burst=80 nodelay;
