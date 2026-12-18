@@ -1,4 +1,4 @@
-# Log rotation default — semua service pakai 7×50MB = maks 350MB per container
+# Log rotation default: semua service pakai 7×50MB = maks 350MB per container
 x-logging: &default-logging
   driver: "json-file"
   options:
@@ -78,7 +78,7 @@ services:
 
   # ─── pycsw (OGC CSW 2.0.2 server) ───────────────────────────────────────────
   # Image sendiri (docker/pycsw, workflow build-infra.yml): pycsw 2.6.2 di Python 3.11/Debian trixie,
-  # pengganti geopython/pycsw:2.6.1 (2021, Python 3.8/buster EOL). Tetap lini 2.6 — v3.x masih beta
+  # pengganti geopython/pycsw:2.6.1 (2021, Python 3.8/buster EOL). Tetap lini 2.6: v3.x masih beta
   # dan format konfigurasinya berbeda. Tag = versi pycsw di docker/pycsw/requirements.txt.
   pycsw:
     image: ghcr.io/harihk1/geomdb-hub-installer/pycsw:2.6.2
@@ -110,7 +110,7 @@ services:
       CSW_CONTACT_HOURS: ${CSW_CONTACT_HOURS:-}
       CSW_CONTACT_INSTRUCTIONS: ${CSW_CONTACT_INSTRUCTIONS:-}
       CSW_CONTACT_ROLE: ${CSW_CONTACT_ROLE:-pointOfContact}
-      # CSW-T (Transaction/Harvest) hanya dari jaringan internal Docker — aplikasi menyinkron
+      # CSW-T (Transaction/Harvest) hanya dari jaringan internal Docker: aplikasi menyinkron
       # katalog lewat jaringan ini. Akses publik CSW lewat /csw aplikasi (operasi baca saja).
       PYCSW_ALLOWED_IPS: ${PYCSW_ALLOWED_IPS:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     volumes:
@@ -132,7 +132,7 @@ services:
       start_period: 20s
 
   # ─── External Service (email + WhatsApp via API) ────────────────────────────
-  # Image prebuilt — di-pull dari registry atau di-load dari tarball offline.
+  # Image prebuilt: di-pull dari registry atau di-load dari tarball offline.
   # Source ext_serv-main/ TIDAK diperlukan di installer (image sudah jadi).
   ext-serv:
     image: ${GEOMDB_EXT_SERV_IMAGE:-geomdb-ext-serv}:${GEOMDB_IMAGE_TAG:-latest}
@@ -179,7 +179,7 @@ services:
     environment:
       SKIP_DEMO_DATA: "true"
       GEOSERVER_ADMIN_USER: ${GEOSERVER_ADMIN_USER:-admin}
-      # Sengaja ":-" bukan ":?" — Compose menginterpolasi SELURUH berkas, termasuk layanan
+      # Sengaja ":-" bukan ":?", Compose menginterpolasi SELURUH berkas, termasuk layanan
       # yang profile-nya tidak aktif; ":?" akan menggagalkan instalasi tanpa GeoServer.
       # deploy.sh membuat password ini sebelum profile "geoserver" diaktifkan.
       GEOSERVER_ADMIN_PASSWORD: ${GEOSERVER_ADMIN_PASSWORD:-}
@@ -196,7 +196,7 @@ services:
       RUN_UNPRIVILEGED: "true"
     volumes:
       - geoserver_data:/opt/geoserver_data
-      # Raster unggahan Paket Data (COG dari container pengolah) — coverage store GeoTIFF file:///data/raster/…
+      # Raster unggahan Paket Data (COG dari container pengolah): coverage store GeoTIFF file:///data/raster/…
       - raster_geodata:/data/raster:ro
     ports:
       - "${INTERNAL_BIND:-127.0.0.1}:${PORT_GEOSERVER:-8600}:8080"
@@ -212,7 +212,7 @@ services:
 
   # ─── Pengolah data spasial (opsional, ikut profile "geoserver") ──────────────
   # GDAL + API internal kecil (docker/pengolah): memeriksa berkas unggahan Paket Data dan mengimpornya ke
-  # database geomdb_geodata dengan role penulis geomdb_pengolah. Tanpa port host — hanya app yang memanggilnya
+  # database geomdb_geodata dengan role penulis geomdb_pengolah. Tanpa port host: hanya app yang memanggilnya
   # (PENGOLAH_API_KEY). Berkas unggahan dibaca dari volume unggahan_geodata (ditulis & dihapus oleh app).
   pengolah:
     image: ghcr.io/harihk1/geomdb-hub-installer/pengolah:3.13.3
@@ -228,7 +228,7 @@ services:
     cap_drop:
       - ALL
     environment:
-      # Sengaja ":-" — lihat catatan GEOSERVER_ADMIN_PASSWORD; deploy.sh membuat keduanya sebelum profile aktif.
+      # Sengaja ":-", lihat catatan GEOSERVER_ADMIN_PASSWORD; deploy.sh membuat keduanya sebelum profile aktif.
       PENGOLAH_API_KEY: ${PENGOLAH_API_KEY:-}
       PGHOST: postgres
       PGPORT: "5432"
@@ -239,14 +239,14 @@ services:
       PENGOLAH_BATAS_DETIK: ${PENGOLAH_BATAS_DETIK:-3600}
     volumes:
       - unggahan_geodata:/data/unggahan:ro
-      # COG hasil konversi raster (Fase 6d) — dibaca GeoServer (hanya-baca).
+      # COG hasil konversi raster (Fase 6d): dibaca GeoServer (hanya-baca).
       - raster_geodata:/data/raster
     depends_on:
       postgres:
         condition: service_healthy
 
   # ─── DB Migrator (runs once, then exits) ────────────────────────────────────
-  # Image prebuilt — di-pull dari registry atau di-load dari tarball offline.
+  # Image prebuilt: di-pull dari registry atau di-load dari tarball offline.
   migrate:
     image: ${GEOMDB_MIGRATE_IMAGE:-geomdb-migrate}:${GEOMDB_IMAGE_TAG:-latest}
     container_name: geomdb_migrate
@@ -257,14 +257,14 @@ services:
       # Skrip perawatan (mis. prisma/fix-qa-atasan.ts) menyentuh MinIO dan
       # membangun URL absolut. .env memakai MINIO_ENDPOINT="localhost" yang benar
       # untuk host, tetapi di dalam container "localhost" adalah container ini
-      # sendiri — harus ditimpa ke nama service, sama seperti pada service app.
+      # sendiri: harus ditimpa ke nama service, sama seperti pada service app.
       APP_URL: "${APP_URL:-${NEXT_PUBLIC_APP_URL:-}}"
       MINIO_URL: "http://minio:9000"
       MINIO_ENDPOINT: "minio"
       MINIO_PORT: "9000"
       # Sama seperti MINIO_ENDPOINT di atas: .env memakai nilai sudut-pandang
       # HOST (localhost), yang di dalam container mana pun menunjuk container itu
-      # sendiri. Pola ini sudah dua kali menggigit — MinIO, lalu Redis, yang
+      # sendiri. Pola ini sudah dua kali menggigit: MinIO, lalu Redis, yang
       # membanjiri log penyapuan pra-render dengan "[redis] connection error".
       # Ditutup sekalian untuk seluruh endpoint infrastruktur.
       REDIS_URL: "redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}@redis:6379"
@@ -274,7 +274,7 @@ services:
       # mengantre pekerjaannya di threadpool libuv yang SAMA dengan yang dipakai
       # pg dan redis untuk dns.lookup() saat membangun koneksi. Dengan bawaan
       # Node yang cuma 4, penyapuan pra-render membuat koneksi ke postgres DAN
-      # redis time out berbarengan — terbukti di lapangan 30 Agustus 2026.
+      # redis time out berbarengan: terbukti di lapangan 30 Agustus 2026.
       UV_THREADPOOL_SIZE: "${UV_THREADPOOL_SIZE:-16}"
       # Batas render bersamaan; dibaca ThumbnailService (image v1.1.14 ke atas).
       THUMB_RENDER_CONCURRENCY: "${THUMB_RENDER_CONCURRENCY:-2}"
@@ -286,7 +286,7 @@ services:
         condition: service_healthy
 
   # ─── Next.js App ──────────────────────────────────────────────────────────────
-  # Image prebuilt — di-pull dari registry atau di-load dari tarball offline.
+  # Image prebuilt: di-pull dari registry atau di-load dari tarball offline.
   # NEXT_PUBLIC_* sudah di-bake ke image saat build oleh maintainer.
   app:
     image: ${GEOMDB_APP_IMAGE:-geomdb-app}:${GEOMDB_IMAGE_TAG:-latest}
@@ -306,7 +306,7 @@ services:
     # Lalu tambahkan mount ini di bawah "volumes:":
     #   - ./wgcf/wgcf-profile.conf:/etc/warp/wgcf-profile.conf:ro
     volumes:
-      # Unggahan data Paket Data (Tahap 1) — ditulis per potongan oleh app, dibaca container pengolah.
+      # Unggahan data Paket Data (Tahap 1): ditulis per potongan oleh app, dibaca container pengolah.
       - unggahan_geodata:/data/unggahan
     extra_hosts:
       - "host.docker.internal:host-gateway"
@@ -331,21 +331,21 @@ services:
       EXT_SERV_URL: "http://ext-serv:${PORT_EXT_SERV:-3007}"
       EXT_SERV_API_KEY: ${EXT_SERV_API_KEY:?EXT_SERV_API_KEY must be set in .env}
       DOCKER_INTERNAL_HOST: "host.docker.internal"
-      # DB_POOL_MAX: default 10 — naikkan ke 20-50 untuk server dengan RAM ≥ 8GB
+      # DB_POOL_MAX: default 10; naikkan ke 20-50 untuk server dengan RAM ≥ 8GB
       DB_POOL_MAX: "${DB_POOL_MAX:-10}"
       # Ukuran threadpool libuv. Bawaan Node hanya 4, dan sharp (render
-      # thumbnail) mengantre pekerjaannya di sana — sementara pg membangun
+      # thumbnail) mengantre pekerjaannya di sana: sementara pg membangun
       # koneksi lewat dns.lookup() yang memakai threadpool yang SAMA. Empat
       # thread yang penuh oleh render membuat pencarian DNS "postgres" tertahan
       # sampai melewati connectionTimeoutMillis, lalu muncul sebagai
-      # "timeout exceeded when trying to connect" — galat basis data yang
+      # "timeout exceeded when trying to connect", galat basis data yang
       # sebenarnya tidak ada hubungannya dengan basis data.
       UV_THREADPOOL_SIZE: "${UV_THREADPOOL_SIZE:-16}"
-      # GeoServer bawaan (opsional) — app memanggilnya lewat jaringan internal Docker.
+      # GeoServer bawaan (opsional): app memanggilnya lewat jaringan internal Docker.
       # Sengaja TIDAK di depends_on: GeoServer opsional & start lebih lambat; app menyiapkannya
       # di latar belakang (instrumentation → GeoServerService.siapkanOtomatis).
       GEOSERVER_INTERNAL_URL: "http://geoserver:8080/geoserver"
-      # Pengolah data spasial (ikut profile geoserver) — kunci PENGOLAH_API_KEY dari .env (env_file).
+      # Pengolah data spasial (ikut profile geoserver): kunci PENGOLAH_API_KEY dari .env (env_file).
       PENGOLAH_URL: "http://pengolah:8070"
     depends_on:
       postgres:
@@ -376,7 +376,7 @@ services:
     container_name: geomdb_nginx
     restart: unless-stopped
     logging: *default-logging
-    # envsubst '${PORT_APP}' hanya substitusi PORT_APP — nginx vars ($host, $uri, dll) aman
+    # envsubst '${PORT_APP}' hanya substitusi PORT_APP: nginx vars ($host, $uri, dll) aman
     command: >
       /bin/sh -c "envsubst '$${PORT_APP}' < /etc/nginx/conf.d/geomdb.conf.template
       > /etc/nginx/conf.d/geomdb.conf && nginx -g 'daemon off;'"

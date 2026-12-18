@@ -1,9 +1,9 @@
-# geoMDB-hub — Panduan Instalasi
+# geoMDB-hub: Panduan Instalasi
 
 Panduan ini untuk instalasi menggunakan **image yang sudah dibangun** (dari registry atau file offline).
 Tidak memerlukan source code, Node.js, atau npm.
 
-> **Branch `v1.2.x` — jalur pengembangan 1.2.x, belum untuk produksi.** Instansi memakai branch
+> **Branch `v1.2.x`, jalur pengembangan 1.2.x, belum untuk produksi.** Instansi memakai branch
 > `main` (1.1.x). Daftar versi di `deploy.sh` branch ini hanya menampilkan rilis 1.2.x, dan mode
 > registry meminta tag SHA build 1.2.x (`GEOMDB_IMAGE_TAG`) karena tag `latest` juga dipakai build
 > 1.1.x. Jangan memasang aplikasi 1.1.x di atas database yang sudah 1.2.x: migrate 1.1.x akan
@@ -77,10 +77,10 @@ Saat wizard meminta cara instalasi, pilih **File installer**.
 
 ## Mengubah Konfigurasi (.env)
 
-Di installer mode, image **sudah jadi (prebuilt)** — Anda tidak melakukan build di server.
+Di installer mode, image **sudah jadi (prebuilt)**: Anda tidak melakukan build di server.
 Cara menerapkan perubahan `.env` tergantung jenis variabelnya.
 
-### A. Variabel Runtime — cukup restart (TANPA rebuild)
+### A. Variabel Runtime: cukup restart (TANPA rebuild)
 
 Mayoritas variabel dibaca saat container **start**. Edit `.env`, lalu jalankan ulang:
 
@@ -93,16 +93,16 @@ Termasuk dalam kategori ini:
 - `POSTGRES_PASSWORD`, `REDIS_PASSWORD`, `MINIO_ROOT_PASSWORD`, `EXT_SERV_API_KEY`
 - `SYSTEM_CERT_P12_PATH`, `SYSTEM_CERT_PASSWORD` (auto-TTE)
 - `DB_POOL_MAX`, port-port (`PORT_APP`, dll.)
-- GeoServer bawaan (`GEOSERVER_*`, `GEODATA_DB_PASSWORD`, `COMPOSE_PROFILES`) — **jangan diisi manual**:
+- GeoServer bawaan (`GEOSERVER_*`, `GEODATA_DB_PASSWORD`, `COMPOSE_PROFILES`): **jangan diisi manual**:
   pakai `bash deploy.sh` → menu **g**, yang membuat password, URL publik, dan profile compose sekaligus
   menyiapkan database data spasial (container `migrate`).
-- Konfigurasi SMTP, OTP, WhatsApp — **ini dikonfigurasi via UI Admin → Pengaturan Org.**, bukan `.env`
+- Konfigurasi SMTP, OTP, WhatsApp: **ini dikonfigurasi via UI Admin → Pengaturan Org.**, bukan `.env`
 
 > Mengubah `POSTGRES_PASSWORD`/`REDIS_PASSWORD`/`MINIO_ROOT_PASSWORD` setelah data ada
 > akan memutus koneksi ke data lama. Jangan ubah password storage setelah produksi
 > kecuali Anda juga mereset/migrasi volume-nya.
 
-### B. Variabel `NEXT_PUBLIC_*` — TIDAK bisa diubah via .env
+### B. Variabel `NEXT_PUBLIC_*`, TIDAK bisa diubah via .env
 
 Empat variabel ini **di-bake ke dalam image** saat build (di-inline ke bundle JavaScript browser):
 - `NEXT_PUBLIC_APP_URL`
@@ -112,11 +112,11 @@ Empat variabel ini **di-bake ke dalam image** saat build (di-inline ke bundle Ja
 
 Mengeditnya di `.env` **tidak berpengaruh** karena image sudah dikompilasi. Untuk mengubahnya:
 
-1. **Minta image baru ke maintainer** — maintainer build ulang dengan nilai yang benar
+1. **Minta image baru ke maintainer**: maintainer build ulang dengan nilai yang benar
    (`bash scripts/make-release.sh`), lalu kirim `geomdb-hub-vX.Y.Z-images.tar.gz` baru.
 2. **Mode registry**: pilih varian image yang sesuai:
-   - `app-standalone` — untuk domain root (`https://domain.com`)
-   - `app-geoportal` — untuk sub-path `/geomdb-hub` (`https://domain.com/geomdb-hub`)
+   - `app-standalone`, untuk domain root (`https://domain.com`)
+   - `app-geoportal`, untuk sub-path `/geomdb-hub` (`https://domain.com/geomdb-hub`)
 
    deploy.sh memilih otomatis berdasarkan apakah `GEONODE_NETWORK` diset.
 
@@ -133,12 +133,12 @@ bash deploy.sh
 # Pilih menu 4 (Deploy server) untuk update versi
 ```
 
-Gunakan menu 4, bukan `r` (Start/restart): hanya menu Deploy yang menarik image terbaru — termasuk
-image infrastruktur yang dibangun ulang setiap minggu dengan patch keamanan — dan memperbarui ekstensi
+Gunakan menu 4, bukan `r` (Start/restart): hanya menu Deploy yang menarik image terbaru; termasuk
+image infrastruktur yang dibangun ulang setiap minggu dengan patch keamanan: dan memperbarui ekstensi
 basis data bila image PostGIS naik versi. Perbarui berkas installer (`git pull`) lebih dulu.
 
 Sebelum mengubah apa pun, menu 4 bertanya `Backup database sebelum deploy? (Y/n)`. Enter membuat
-backup ke `BACKUP_DIR` (bawaan `/backup/geomdb`; dapat diatur di `.env`); `n` melewatinya. Bila backup gagal — misalnya ruang disk kurang — deploy berhenti dan bertanya
+backup ke `BACKUP_DIR` (bawaan `/backup/geomdb`; dapat diatur di `.env`); `n` melewatinya. Bila backup gagal (misalnya ruang disk kurang) deploy berhenti dan bertanya
 apakah tetap lanjut tanpa backup. Pulihkan lewat menu `b` (Backup & Restore) → 3. Backup `.env` tetap
 dilakukan sendiri.
 
@@ -146,7 +146,7 @@ dilakukan sendiri.
 ```bash
 # Download installer versi baru dari halaman Rilis:
 # https://github.com/hariHK1/geomdb-hub-installer/releases/latest
-# (infra.tar.gz hanya diunduh jika ada perubahan versi image infrastruktur —
+# (infra.tar.gz hanya diunduh jika ada perubahan versi image infrastruktur:
 #  mis. v1.1.42, yang mengganti seluruh image infrastruktur)
 # Lalu upload: scp geomdb-hub-vNEW-*.tar.gz user@ip-server:/home/user/
 
@@ -159,8 +159,8 @@ tar -xzf geomdb-hub-vNEW-standalone-installer.tar.gz
 # Salin .env dari instalasi lama agar konfigurasi tidak hilang
 cp ~/geomdb-hub-vOLD/.env ~/geomdb-hub-vNEW/.env
 
-# Jalankan wizard — menu 4 (Deploy server), lalu pilih File installer saat ditanya.
-# Deploy memperbarui ekstensi basis data bila perlu — jangan cukup docker compose up -d.
+# Jalankan wizard: menu 4 (Deploy server), lalu pilih File installer saat ditanya.
+# Deploy memperbarui ekstensi basis data bila perlu: jangan cukup docker compose up -d.
 cd geomdb-hub-vNEW
 bash deploy.sh
 ```

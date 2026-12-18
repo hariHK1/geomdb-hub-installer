@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ═══════════════════════════════════════════════════════════════════════════════
-#  Geomdb Hub — Deployment Manager
+#  Geomdb Hub: Deployment Manager
 #  Jalankan: bash deploy.sh
 # ═══════════════════════════════════════════════════════════════════════════════
 set -euo pipefail
@@ -50,7 +50,7 @@ load_env() {
     ok "Loaded $env_file"
   elif [[ -f ".env" ]]; then
     set -a; source ".env"; set +a
-    warn "Tidak ada $env_file — pakai .env"
+    warn "Tidak ada $env_file: pakai .env"
   else
     err "Tidak ada file env! Jalankan menu 9 (Generate .env) untuk membuat konfigurasi."
     exit 1
@@ -59,7 +59,7 @@ load_env() {
   MINIO_BUCKET="${MINIO_BUCKET,,}"
 }
 
-# Load env tanpa output — untuk tampilan menu saja
+# Load env tanpa output: untuk tampilan menu saja
 _load_env_quiet() {
   local ef=".env.$(get_env)"
   [[ -f "$ef" ]] || ef=".env"
@@ -80,7 +80,7 @@ _build_compose() {
     ok "Build ${label} selesai."
     return 0
   fi
-  warn "Build ${label} gagal — kemungkinan jaringan ke Docker Hub bermasalah."
+  warn "Build ${label} gagal: kemungkinan jaringan ke Docker Hub bermasalah."
 
   # Attempt 2: pakai layer cache lokal (tanpa pull)
   info "Mencoba build ulang tanpa --pull (cache lokal)..."
@@ -148,8 +148,8 @@ _pick_install_method() {
     if _is_installer_mode; then
       # Installer mode: tidak ada source, hanya registry atau tarball
       echo -e "  ${W}┌─ Cara mendapatkan image aplikasi ──────────────────────────┐${NC}"
-      echo "  │  1) Registry GitHub  — pull dari ghcr.io                   │"
-      echo "  │  2) File installer   — load dari geomdb-hub-*.tar.gz        │"
+      echo "  │  1) Registry GitHub: pull dari ghcr.io                   │"
+      echo "  │  2) File installer: load dari geomdb-hub-*.tar.gz        │"
       echo "  └────────────────────────────────────────────────────────────┘"
       echo -e "  ${DIM}Pilih 2 jika mendapat file installer offline dari maintainer.${NC}"
       echo ""
@@ -166,9 +166,9 @@ _pick_install_method() {
     else
       # Dev mode: ada source code, semua opsi tersedia
       echo -e "  ${W}┌─ Cara mendapatkan image aplikasi ──────────────────────────┐${NC}"
-      echo "  │  1) Build lokal      — dari source code (5-15 menit)       │"
-      echo "  │  2) Registry GitHub  — pull dari ghcr.io                   │"
-      echo "  │  3) File installer   — load dari geomdb-hub-*.tar.gz        │"
+      echo "  │  1) Build lokal: dari source code (5-15 menit)       │"
+      echo "  │  2) Registry GitHub: pull dari ghcr.io                   │"
+      echo "  │  3) File installer: load dari geomdb-hub-*.tar.gz        │"
       echo "  └────────────────────────────────────────────────────────────┘"
       echo -e "  ${DIM}Pilih 3 jika mendapat file installer offline dari maintainer.${NC}"
       echo ""
@@ -206,7 +206,7 @@ _compose_image() {
 }
 
 # Container nginx (compose) sedang berjalan? Jangan grep "running" dari `docker compose ps`: Compose versi
-# baru menulis STATUS "Up …", sehingga grep itu selalu gagal — reload SSL & pilihan certbot ikut keliru.
+# baru menulis STATUS "Up …", sehingga grep itu selalu gagal: reload SSL & pilihan certbot ikut keliru.
 _nginx_jalan() {
   [[ "$(docker inspect -f '{{.State.Running}}' "$(docker compose ps -q nginx 2>/dev/null)" 2>/dev/null)" == true ]]
 }
@@ -233,7 +233,7 @@ _ensure_infra_images() {
   local missing=()
   mapfile -t missing < <(_image_hilang "${infra_images[@]}")
 
-  # GeoServer bawaan & pengolah punya bundle rilis sendiri (geomdb-hub-vX.Y.Z-geoserver.tar.gz) — muat
+  # GeoServer bawaan & pengolah punya bundle rilis sendiri (geomdb-hub-vX.Y.Z-geoserver.tar.gz): muat
   # dulu bila salah satu image-nya belum ada, sebelum mencari bundle infra biasa.
   local gs_img gs_tar gs_perlu=0
   if _gs_enabled; then
@@ -294,19 +294,19 @@ _ensure_infra_images() {
     done
     echo ""
   else
-    # Tidak ada cache dan tidak ada tarball infra — berikan instruksi
-    echo -e "  ${R}Server baru terdeteksi — image infra belum ada di cache Docker.${NC}"
+    # Tidak ada cache dan tidak ada tarball infra: berikan instruksi
+    echo -e "  ${R}Server baru terdeteksi: image infra belum ada di cache Docker.${NC}"
     echo ""
   fi
 
-  echo -e "  ${W}Opsi A — Siapkan geomdb-infra-*.tar.gz dari mesin lain (direkomendasikan):${NC}"
+  echo -e "  ${W}Opsi A: Siapkan geomdb-infra-*.tar.gz dari mesin lain (direkomendasikan):${NC}"
   echo "    for i in ${infra_images[*]}; do docker pull \"\$i\"; done"
   echo "    docker save ${infra_images[*]} \\"
   echo "      | gzip > geomdb-infra-v1.tar.gz"
   echo "    # Salin geomdb-infra-v1.tar.gz ke folder ini, lalu jalankan deploy lagi."
   echo "    # Atau unduh geomdb-hub-vX.Y.Z-infra.tar.gz dari halaman rilis versi yang sama."
   echo ""
-  echo -e "  ${W}Opsi B — Pull langsung di server ini (butuh internet sementara):${NC}"
+  echo -e "  ${W}Opsi B: Pull langsung di server ini (butuh internet sementara):${NC}"
   echo "    docker compose pull $(_infra_services) nginx"
   echo ""
   read -rp "  Pull image infra sekarang via internet? [Y/n]: " _pull_infra
@@ -421,10 +421,10 @@ _apply_install_method() {
       export GEOMDB_MIGRATE_IMAGE="${GEOMDB_MIGRATE_IMAGE:-${_reg_base}/migrate}"
       export GEOMDB_EXT_SERV_IMAGE="${GEOMDB_EXT_SERV_IMAGE:-${_reg_base}/ext-serv}"
 
-      # Tag "latest" di registry juga ditulis build 1.1.x (release/1.1.x) — isinya bisa
+      # Tag "latest" di registry juga ditulis build 1.1.x (release/1.1.x): isinya bisa
       # aplikasi 1.1.x. Jalur 1.2.x memasang tag SHA build 1.2.x lewat GEOMDB_IMAGE_TAG.
       if [[ "${GEOMDB_IMAGE_TAG:-latest}" == "latest" ]]; then
-        warn "GEOMDB_IMAGE_TAG=latest — di registry, tag ini juga dipakai build 1.1.x."
+        warn "GEOMDB_IMAGE_TAG=latest: di registry, tag ini juga dipakai build 1.1.x."
         echo "  Isi GEOMDB_IMAGE_TAG di .env dengan SHA commit build 1.2.x yang akan dipasang."
         read -rp "  Tetap menarik tag latest? (y/N): " _j
         [[ "${_j,,}" == "y" ]] || { warn "Dibatalkan."; return 1; }
@@ -460,7 +460,7 @@ _apply_install_method() {
           geomdb-hub-*-geoportal-installer.tar.gz 2>/dev/null || true)
         if [[ ${#_inst_tars[@]} -gt 0 ]]; then
           local _inst_tar="${_inst_tars[0]}"
-          info "Ditemukan installer package: ${_inst_tar} — mengekstrak Docker image bundle..."
+          info "Ditemukan installer package: ${_inst_tar}; mengekstrak Docker image bundle..."
           local _inner
           _inner=$(tar -tzf "$_inst_tar" 2>/dev/null \
             | grep -E 'geomdb-hub-.*-(standalone|geoportal)\.tar\.gz$' | head -1)
@@ -493,7 +493,7 @@ _apply_install_method() {
 
       # ── 3. Ambil daftar rilis dari GitHub (anonim, batas 8 detik) ──────
       # GEOMDB_GH_TOKEN opsional: repo publik tidak butuh token sama sekali,
-      # tapi limit rate anonim GitHub cuma 60 req/jam per-IP — kalau server
+      # tapi limit rate anonim GitHub cuma 60 req/jam per-IP: kalau server
       # berbagi IP/NAT dengan layanan lain di instansi, gampang kena limit
       # meski koneksi ke GitHub sendiri baik-baik saja. Isi token (PAT dengan
       # scope "public_repo" cukup) untuk naik ke limit 5000 req/jam.
@@ -529,7 +529,7 @@ _apply_install_method() {
 
       # ── 4b. Branch v1.2.x hanya memasang versi 1.2.x ───────────────────
       # Rilis 1.1.x ada di repo rilis yang sama. Migrate 1.1.x di atas database 1.2.x ingin
-      # menghapus tabel 1.2.x (dan sudah melepas indeks pencarian sebelum gagal) — jangan
+      # menghapus tabel 1.2.x (dan sudah melepas indeks pencarian sebelum gagal): jangan
       # sampai versi 1.1.x terpilih dari branch ini. Untuk 1.1.x pakai branch main.
       for _v in "${!_ver_source[@]}"; do
         [[ "$_v" == v1.2.* ]] || unset "_ver_source[$_v]"
@@ -589,9 +589,9 @@ _apply_install_method() {
           info "Varian hardcoded: ${_variant}"
         else
           echo -e "  ${W}Pilih varian instalasi:${NC}"
-          echo "  1) geoportal  — diakses di sub-path /geomdb-hub"
-          echo "  2) standalone — diakses di root / (server dedicated)"
-          echo "  3) metadata   — diakses di sub-path /metadata"
+          echo "  1) geoportal: diakses di sub-path /geomdb-hub"
+          echo "  2) standalone: diakses di root / (server dedicated)"
+          echo "  3) metadata: diakses di sub-path /metadata"
           while true; do
             read -rp "  Pilih [2]: " _v
             case "${_v:-2}" in
@@ -652,7 +652,7 @@ _apply_install_method() {
 
       # Integritas diperiksa DULU. Berkas 400+ MB kerap terpotong saat diunduh
       # atau disalin, dan `docker load` menolaknya dengan "unrecognized image
-      # format" — pesan yang tidak menyebut sebab sebenarnya.
+      # format", pesan yang tidak menyebut sebab sebenarnya.
       if [[ "$tarfile" == *.gz ]] && ! gzip -t "$tarfile" 2>/dev/null; then
         err "Berkas ${tarfile} rusak atau terpotong (uji gzip gagal)."
         echo "  Ukuran sekarang: $(du -h "$tarfile" 2>/dev/null | cut -f1)"
@@ -661,7 +661,7 @@ _apply_install_method() {
       fi
 
       # Exit status WAJIB diperiksa. Sebelumnya centang hijau dicetak tanpa syarat,
-      # sehingga docker load yang gagal tetap dilaporkan berhasil — lalu compose
+      # sehingga docker load yang gagal tetap dilaporkan berhasil: lalu compose
       # jatuh menarik image dari registry, dan di server tanpa internet gejalanya
       # muncul sebagai "migrate butuh internet". Sebabnya sama sekali bukan itu.
       if ! docker load < "$tarfile"; then
@@ -671,7 +671,7 @@ _apply_install_method() {
         return 1
       fi
 
-      # Pastikan image yang dibutuhkan benar-benar ada sesudah load — `docker load`
+      # Pastikan image yang dibutuhkan benar-benar ada sesudah load: `docker load`
       # bisa sukses untuk sebagian arsip namun tidak memuat semua tag.
       local wajib=(geomdb-app:latest geomdb-migrate:latest geomdb-ext-serv:latest)
       local hilang=()
@@ -702,7 +702,7 @@ show_header() {
   clear
   echo -e "${W}"
   echo "  ╔══════════════════════════════════════════════╗"
-  echo "  ║        Geomdb Hub — Deploy Manager      ║"
+  echo "  ║        Geomdb Hub: Deploy Manager      ║"
   echo "  ╠══════════════════════════════════════════════╣"
   printf "  ║  Branch  : ${color}%-34s${W}║\n" "$branch"
   printf "  ║  Env     : ${color}%-34s${W}║\n" "$env"
@@ -750,7 +750,7 @@ fn_switch_branch() {
 
   # Stash jika ada perubahan
   if ! git diff --quiet || ! git diff --cached --quiet; then
-    warn "Ada perubahan lokal — melakukan git stash..."
+    warn "Ada perubahan lokal: melakukan git stash..."
     git stash push -m "deploy-manager auto stash $(date '+%Y%m%d-%H%M%S')"
   fi
 
@@ -762,11 +762,11 @@ fn_switch_branch() {
 fn_pull() {
   local branch
   branch=$(get_branch)
-  echo -e "\n${W}  Git Pull${NC} — branch: ${C}$branch${NC}"
+  echo -e "\n${W}  Git Pull${NC}: branch: ${C}$branch${NC}"
   echo "  ─────────────────────────────"
 
   if ! git diff --quiet || ! git diff --cached --quiet; then
-    warn "Ada perubahan lokal — melakukan git stash..."
+    warn "Ada perubahan lokal: melakukan git stash..."
     git stash push -m "deploy-manager pre-pull $(date '+%Y%m%d-%H%M%S')"
   fi
 
@@ -776,7 +776,7 @@ fn_pull() {
 
 # ─── 3. Deploy ────────────────────────────────────────────────────────────────
 # Batas paparan port: dari jaringan hanya nginx (80/443) yang terbuka; port layanan lain
-# diikat ke alamat host di .env (INTERNAL_BIND, APP_BIND — bawaan 127.0.0.1, lihat
+# diikat ke alamat host di .env (INTERNAL_BIND, APP_BIND: bawaan 127.0.0.1, lihat
 # docker-compose.yml). .env instalasi lama belum punya kuncinya: dilengkapi di sini sebelum
 # container dijalankan, supaya mode tanpa Nginx (USE_NGINX=false) tidak kehilangan akses
 # ke aplikasi setelah update.
@@ -784,7 +784,7 @@ _selaraskan_bind_env() {
   [[ -f .env ]] || return 0
   if ! grep -qE '^INTERNAL_BIND=' .env; then
     printf '\n# Alamat host port postgres/redis/minio/pycsw/ext-serv. 127.0.0.1 = hanya dari server ini\n# (akses jarak jauh lewat SSH tunnel). Jangan 0.0.0.0 di server yang terhubung internet.\nINTERNAL_BIND=127.0.0.1\n' >> .env
-    info "INTERNAL_BIND=127.0.0.1 ditambahkan ke .env — port layanan internal hanya terbuka di localhost."
+    info "INTERNAL_BIND=127.0.0.1 ditambahkan ke .env: port layanan internal hanya terbuka di localhost."
   fi
   if ! grep -qE '^APP_BIND=' .env; then
     local _un _ab="127.0.0.1"
@@ -852,7 +852,7 @@ _geoserver_sync_env() {
         _env_put GEOSERVER_PUBLIC_URL "\"${origin}/geoserver\""
         ok "GEOSERVER_PUBLIC_URL=${origin}/geoserver"
       else
-        warn "GEOSERVER_PUBLIC_URL belum diisi (NEXT_PUBLIC_APP_URL tidak terbaca) — isi manual di .env."
+        warn "GEOSERVER_PUBLIC_URL belum diisi (NEXT_PUBLIC_APP_URL tidak terbaca): isi manual di .env."
       fi
     fi
     if [[ ",${profiles}," != *",geoserver,"* ]]; then
@@ -874,7 +874,7 @@ _geoserver_sync_env() {
 
 # Kecukupan server sebelum GeoServer bawaan + pengolah diaktifkan (±1,5–2 GB RAM tambahan; data unggahan,
 # database & cache di disk Docker): ditolak bila jelas tidak cukup, minta konfirmasi bila pas-pasan.
-# Lalu heap Java GeoServer disesuaikan dengan RAM — hanya bila GEOSERVER_JAVA_OPTS belum diatur sendiri.
+# Lalu heap Java GeoServer disesuaikan dengan RAM: hanya bila GEOSERVER_JAVA_OPTS belum diatur sendiri.
 _gs_cek_spesifikasi() {
   local ram_mb disk_gb root heap _j
   ram_mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || true)
@@ -884,11 +884,11 @@ _gs_cek_spesifikasi() {
   disk_gb=$(df -Pk "$root" 2>/dev/null | awk 'NR == 2 {print int($4 / 1048576)}' || true)
   echo "  Server     : RAM ${ram_mb} MB, disk kosong ${disk_gb:-?} GB (${root})"
   if (( ram_mb > 0 && ram_mb < 4096 )); then
-    err "RAM ${ram_mb} MB tidak cukup — GeoServer bawaan butuh server minimal 4 GB (disarankan 6 GB ke atas)."
+    err "RAM ${ram_mb} MB tidak cukup: GeoServer bawaan butuh server minimal 4 GB (disarankan 6 GB ke atas)."
     return 1
   fi
   if [[ -n "$disk_gb" ]] && (( disk_gb < 5 )); then
-    err "Disk kosong ${disk_gb} GB tidak cukup — minimal 5 GB (disarankan 20 GB ke atas untuk data unggahan)."
+    err "Disk kosong ${disk_gb} GB tidak cukup: minimal 5 GB (disarankan 20 GB ke atas untuk data unggahan)."
     return 1
   fi
   local kurang=()
@@ -937,10 +937,10 @@ _gs_amankan_gwc() {
   fi
 }
 
-# Menu g — aktifkan / nonaktifkan GeoServer bawaan.
+# Menu g: aktifkan / nonaktifkan GeoServer bawaan.
 # Batal → return 0: deploy.sh berjalan dengan set -e, status bukan nol dari menu akan menutup skrip.
 fn_geoserver_menu() {
-  [[ -f .env ]] || { err "Belum ada .env — jalankan menu 9 (Generate .env) dulu."; return 0; }
+  [[ -f .env ]] || { err "Belum ada .env: jalankan menu 9 (Generate .env) dulu."; return 0; }
   echo -e "\n${W}  GeoServer bawaan${NC}"
   echo "  ─────────────────────────────"
   if _gs_enabled; then echo -e "  Status     : ${G}AKTIF${NC}"; else echo -e "  Status     : nonaktif"; fi
@@ -978,7 +978,7 @@ fn_geoserver_menu() {
     fi
     # migrate dulu: role penulis pengolah (geomdb_pengolah) dibuat di sana.
     info "Menyiapkan database data spasial..."
-    docker compose up migrate || { err "Migrasi gagal — lihat log di atas."; return 0; }
+    docker compose up migrate || { err "Migrasi gagal: lihat log di atas."; return 0; }
     docker compose up -d geoserver pengolah && ok "Container GeoServer & pengolah berjalan (GeoServer siap ±1–2 menit)."
     _gs_amankan_gwc
     info "Menerapkan konfigurasi ke aplikasi..."
@@ -1004,7 +1004,7 @@ perbarui_ekstensi_postgis() {
       if docker compose exec -T postgres psql -U geomdb -d "$db" -v ON_ERROR_STOP=1 -qtAc "ALTER EXTENSION $ext UPDATE" </dev/null &>/dev/null; then
         diubah=$((diubah + 1))
       else
-        warn "Ekstensi $ext di database $db gagal diperbarui — jalankan manual: ALTER EXTENSION $ext UPDATE;"
+        warn "Ekstensi $ext di database $db gagal diperbarui: jalankan manual: ALTER EXTENSION $ext UPDATE;"
       fi
     done
     for ext in $(docker compose exec -T postgres psql -U geomdb -d "$db" -tAc \
@@ -1015,7 +1015,7 @@ perbarui_ekstensi_postgis() {
       if docker compose exec -T postgres psql -U geomdb -d "$db" -v ON_ERROR_STOP=1 -qtAc "DROP EXTENSION $ext" </dev/null &>/dev/null; then
         dihapus=$((dihapus + 1))
       else
-        warn "Ekstensi $ext di database $db tidak ada lagi di image PostGIS dan gagal dihapus — periksa: DROP EXTENSION $ext;"
+        warn "Ekstensi $ext di database $db tidak ada lagi di image PostGIS dan gagal dihapus: periksa: DROP EXTENSION $ext;"
       fi
     done
   done
@@ -1030,12 +1030,12 @@ perbarui_ekstensi_postgis() {
 # Disimpan di BACKUP_DIR (sama dengan menu backup) sebagai geomdb_hub_pra-deploy_<waktu>.sql.gz dan tidak
 # dihapus otomatis (kecuali oleh crontab backup harian, setelah 30 hari).
 # Kembalian: 0 = backup dibuat, tidak diperlukan, dilewati, atau pengguna memilih lanjut tanpa backup; 1 = batalkan
-# deploy; 2 = container postgres belum berjalan — panggil lagi setelah postgres siap.
+# deploy; 2 = container postgres belum berjalan: panggil lagi setelah postgres siap.
 _backup_sebelum_deploy() {
   local cid
   cid=$(docker compose ps -q postgres 2>/dev/null || true)
   if [[ -z "$cid" || "$(docker inspect -f '{{.State.Running}}' "$cid" 2>/dev/null)" != true ]]; then
-    info "Container postgres belum berjalan — backup dibuat setelah postgres siap, bila database sudah berisi data."
+    info "Container postgres belum berjalan: backup dibuat setelah postgres siap, bila database sudah berisi data."
     return 2
   fi
   local tries=0
@@ -1050,13 +1050,13 @@ _backup_sebelum_deploy() {
   jml_tabel=$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tAc \
     "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'spatial_ref_sys'" </dev/null 2>/dev/null | tr -d '[:space:]' || true)
   if [[ "$jml_tabel" == "0" ]]; then
-    info "Database masih kosong — backup sebelum deploy dilewati."
+    info "Database masih kosong: backup sebelum deploy dilewati."
     return 0
   fi
   local _jawab=""
   read -rp "  Backup database sebelum deploy? (Y/n): " _jawab || true
   if [[ "${_jawab,,}" == n* ]]; then
-    warn "Backup dilewati. Deploy tetap mengganti image database dan menjalankan migrasi — bila gagal, tidak ada backup untuk memulihkannya."
+    warn "Backup dilewati. Deploy tetap mengganti image database dan menjalankan migrasi: bila gagal, tidak ada backup untuk memulihkannya."
     return 0
   fi
 
@@ -1065,7 +1065,7 @@ _backup_sebelum_deploy() {
   if ! mkdir -p "$backup_dir" 2>/dev/null; then
     gagal="direktori $backup_dir tidak bisa dibuat"
   else
-    # Ukuran database (termasuk indeks) jauh di atas ukuran dump terkompresi — batas yang aman: dump yang
+    # Ukuran database (termasuk indeks) jauh di atas ukuran dump terkompresi: batas yang aman: dump yang
     # memenuhi disk ikut menghentikan postgres bila volume datanya berada di disk yang sama.
     ukuran_kb=$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tAc \
       "SELECT pg_database_size(current_database()) / 1024" </dev/null 2>/dev/null | tr -d '[:space:]' || true)
@@ -1079,7 +1079,7 @@ _backup_sebelum_deploy() {
           && gzip -t "${file}.part" 2>/dev/null \
           && [[ "$(gunzip -c "${file}.part" | tail -n 10)" == *"PostgreSQL database dump complete"* ]] \
           && mv "${file}.part" "$file"; then
-        ok "Backup selesai: $(du -sh "$file" | cut -f1) — $file"
+        ok "Backup selesai: $(du -sh "$file" | cut -f1): $file"
         return 0
       fi
       rm -f "${file}.part"
@@ -1103,7 +1103,7 @@ fn_deploy() {
   local env
   env=$(get_env)
 
-  echo -e "\n${W}  Deploy${NC} — env: ${C}$env${NC}"
+  echo -e "\n${W}  Deploy${NC}: env: ${C}$env${NC}"
   echo "  ─────────────────────────────"
   confirm_production "deploy ke production" || return
   load_env
@@ -1114,13 +1114,13 @@ fn_deploy() {
   _pick_install_method
 
   # 1. Infra (postgres, redis, minio, pycsw)
-  # Mode tarball (offline): skip pull — gunakan image yang sudah ada di cache lokal.
+  # Mode tarball (offline): skip pull; gunakan image yang sudah ada di cache lokal.
   # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx (+ geoserver bila aktif)
   if [[ "${INSTALL_METHOD:-local}" != "tarball" ]]; then
     info "Pull image infra terbaru..."
     docker compose pull $(_infra_services) nginx
   else
-    info "Mode offline (tarball) — memeriksa cache image infra..."
+    info "Mode offline (tarball): memeriksa cache image infra..."
     _ensure_infra_images || return 1
   fi
   # ext_serv-main/.env opsional (konfigurasi WA extra), tapi wajib ada sebagai file
@@ -1164,12 +1164,12 @@ fn_deploy() {
   user_count=$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tAq \
     -c 'SELECT COUNT(*) FROM "User";' 2>/dev/null | tr -d '[:space:]' || echo "0")
   if [[ "$user_count" == "0" ]]; then
-    info "Database kosong — menjalankan seed data awal..."
+    info "Database kosong: menjalankan seed data awal..."
     docker compose run --rm migrate npx tsx prisma/seed.ts && ok "Seed selesai."
   else
-    info "Database sudah berisi data ($user_count user) — seed awal dilewati."
+    info "Database sudah berisi data ($user_count user): seed awal dilewati."
     # Saat upgrade: perbarui HANYA dokumentasi (panduan + FAQ) agar konten terbaru
-    # ikut terpasang. Aman — tidak menyentuh user/pengaturan/standar/metadata.
+    # ikut terpasang. Aman: tidak menyentuh user/pengaturan/standar/metadata.
     info "Memperbarui dokumentasi (panduan + FAQ)..."
     docker compose run --rm migrate npx tsx prisma/seed-docs-only.ts \
       && ok "Dokumentasi diperbarui." || warn "Update dokumentasi dilewati."
@@ -1183,7 +1183,7 @@ fn_deploy() {
   local ext_tries=0
   until docker compose exec -T ext-serv node -e "fetch('http://localhost:${PORT_EXT_SERV:-3007}/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" &>/dev/null; do
     ext_tries=$((ext_tries + 1))
-    [[ $ext_tries -ge 20 ]] && { warn "ext-serv belum healthy setelah 40 detik — lanjutkan deploy."; break; }
+    [[ $ext_tries -ge 20 ]] && { warn "ext-serv belum healthy setelah 40 detik: lanjutkan deploy."; break; }
     sleep 2
   done
   ok "ext-serv healthy."
@@ -1200,10 +1200,10 @@ fn_deploy() {
 
   # 9. SSL cert + Nginx
   if [[ "${USE_NGINX:-true}" == "false" ]]; then
-    warn "Nginx dinonaktifkan (USE_NGINX=false) — skip Docker Nginx dan Certbot."
+    warn "Nginx dinonaktifkan (USE_NGINX=false): skip Docker Nginx dan Certbot."
     info "App dapat diakses langsung di port ${PORT_APP:-3000}."
   elif [[ "${USE_EXTERNAL_NGINX:-false}" == "true" ]]; then
-    warn "Nginx eksternal — skip Docker Nginx dan Certbot."
+    warn "Nginx eksternal: skip Docker Nginx dan Certbot."
     info "Pastikan Nginx Anda mem-proxy ke port ${PORT_APP:-3000} (app) dan ${PORT_EXT_SERV:-3007} (ext-serv)."
   else
     echo ""
@@ -1212,11 +1212,11 @@ fn_deploy() {
       echo ""
       echo -e "  ${W}Apakah server ini berada di belakang WAF atau reverse proxy eksternal?${NC}"
       echo -e "  ${DIM}(FortiWeb, F5, Nginx eksternal, load balancer instansi, dll.)${NC}"
-      echo -e "  ${DIM}Jika YA : SSL dihandle WAF, Nginx cukup HTTP — tidak butuh sertifikat.${NC}"
-      echo -e "  ${DIM}Jika TIDAK: Nginx handle SSL sendiri — butuh sertifikat (self-signed/BSrE/Let's Encrypt).${NC}"
+      echo -e "  ${DIM}Jika YA : SSL dihandle WAF, Nginx cukup HTTP; tidak butuh sertifikat.${NC}"
+      echo -e "  ${DIM}Jika TIDAK: Nginx handle SSL sendiri; butuh sertifikat (self-signed/BSrE/Let's Encrypt).${NC}"
       read -rp "  Pakai WAF/reverse proxy? (y/N): " _use_waf
       if [[ "${_use_waf,,}" == "y" ]]; then
-        info "Mode WAF — Nginx dikonfigurasi HTTP-only..."
+        info "Mode WAF: Nginx dikonfigurasi HTTP-only..."
         _waf_update_http_conf
         if [[ -f "config/nginx/conf.d/geomdb-ssl.conf" ]]; then
           mv "config/nginx/conf.d/geomdb-ssl.conf" \
@@ -1227,7 +1227,7 @@ fn_deploy() {
       else
         mkdir -p "$CERTS_DIR"
         if ! _ssl_cert_exists; then
-          warn "SSL cert belum ada — membuat self-signed otomatis untuk memulai Nginx..."
+          warn "SSL cert belum ada: membuat self-signed otomatis untuk memulai Nginx..."
           _ssl_self_signed_auto
           warn "Jalankan menu 'Konfigurasi SSL' untuk mengganti dengan sertifikat asli."
         fi
@@ -1251,7 +1251,7 @@ fn_deploy() {
       # menjalankan menu 8 → 2 dulu. Dilewati bila cron sudah terpasang.
       if _ssl_le_dipakai && ! crontab -l 2>/dev/null | grep -q "# geomdb-ssl-renew"; then
         if ! _ssl_cron_bila_le; then
-          warn "Sertifikat Let's Encrypt ini tidak dipegang certbot Docker (mis. diterbitkan certbot di host) — tidak diperpanjang otomatis."
+          warn "Sertifikat Let's Encrypt ini tidak dipegang certbot Docker (mis. diterbitkan certbot di host): tidak diperpanjang otomatis."
           info "Terbitkan ulang sekali lewat menu 8 → Let's Encrypt HTTP agar perpanjangan otomatis aktif."
         fi
       fi
@@ -1295,9 +1295,9 @@ fn_db_menu() {
     echo "  ─────────────────────────────"
     echo "  1) Status migrasi"
     echo "  2) Jalankan migrasi pending (migrate deploy)"
-    echo "  3) Seed data awal (db:seed) — hanya untuk install pertama"
+    echo "  3) Seed data awal (db:seed); hanya untuk install pertama"
     echo "  4) Buat migrasi baru (migrate dev)"
-    echo "  5) Reset DB — HAPUS SEMUA DATA"
+    echo "  5) Reset DB: HAPUS SEMUA DATA"
     echo "  6) Buka Prisma Studio"
     echo "  0) Kembali"
     echo ""
@@ -1398,7 +1398,7 @@ fn_flush_redis() {
 # Pulihkan database geomdb_hub dari berkas backup *.sql.gz. Dump dimuat ke database sementara lebih dulu, lalu
 # keduanya ditukar dalam satu transaksi; isi lama disimpan sebagai geomdb_hub_sebelum_restore_<waktu>, tidak
 # dihapus, sehingga restore yang keliru masih bisa dibatalkan. (Memuat dump langsung ke database yang sudah
-# berisi tabel tidak mengubah apa pun — setiap CREATE/COPY bentrok dengan objek yang ada — padahal psql tetap
+# berisi tabel tidak mengubah apa pun (setiap CREATE/COPY bentrok dengan objek yang ada) padahal psql tetap
 # keluar sukses.) Dump dari image PostGIS sebelum 3.7 memuat ekstensi postgis_tiger_geocoder dan
 # address_standardizer yang tidak lagi tersedia; galat yang hanya menyangkut keduanya diabaikan.
 _pulihkan_database() {
@@ -1429,7 +1429,7 @@ _pulihkan_database() {
   info "Memuat backup ke database sementara ${tmp}..."
   if ! docker compose exec -T postgres psql -U geomdb -d postgres -v ON_ERROR_STOP=1 -qc \
       "CREATE DATABASE \"$tmp\" OWNER geomdb" </dev/null; then
-    err "Database sementara gagal dibuat — database aktif tidak diubah."
+    err "Database sementara gagal dibuat: database aktif tidak diubah."
     return 1
   fi
   log=$(mktemp)
@@ -1440,7 +1440,7 @@ _pulihkan_database() {
     "SELECT count(*) FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'spatial_ref_sys'" \
     </dev/null 2>/dev/null | tr -d '[:space:]' || true)
   if [[ -n "$galat" || ! "$jml" =~ ^[1-9][0-9]*$ ]]; then
-    err "Backup gagal dimuat — database aktif tidak diubah."
+    err "Backup gagal dimuat: database aktif tidak diubah."
     [[ -n "$galat" ]] && echo "$galat" | head -n 10 | sed 's/^/    /'
     [[ "$jml" =~ ^[1-9][0-9]*$ ]] || warn "Hasil pemuatan tidak berisi tabel aplikasi."
     docker compose exec -T postgres psql -U geomdb -d postgres -qc "DROP DATABASE IF EXISTS \"$tmp\"" \
@@ -1454,7 +1454,7 @@ _pulihkan_database() {
       -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'geomdb_hub' AND pid <> pg_backend_pid()" \
       -c "ALTER DATABASE geomdb_hub RENAME TO \"$lama\"" \
       -c "ALTER DATABASE \"$tmp\" RENAME TO geomdb_hub" >/dev/null; then
-    err "Database gagal ditukar — database aktif tidak diubah; hasil pemuatan tersimpan di ${tmp}."
+    err "Database gagal ditukar: database aktif tidak diubah; hasil pemuatan tersimpan di ${tmp}."
     docker compose start ext-serv app &>/dev/null || true
     return 1
   fi
@@ -1485,7 +1485,7 @@ fn_backup_menu() {
       local file="$backup_dir/geomdb_hub_${ts}.sql.gz"
       info "Backup database ke ${file}..."
       if docker compose exec -T postgres pg_dump -U geomdb geomdb_hub | gzip > "$file"; then
-        ok "Backup selesai: $(du -sh "$file" | cut -f1) — $file"
+        ok "Backup selesai: $(du -sh "$file" | cut -f1): $file"
       else
         err "Backup gagal."
       fi
@@ -1575,7 +1575,7 @@ _ssl_dhparam() {
   ok "DH parameters dibuat."
 }
 
-# Non-interaktif — dipakai otomatis saat deploy pertama kali
+# Non-interaktif: dipakai otomatis saat deploy pertama kali
 _ssl_self_signed_auto() {
   mkdir -p "$CERTS_DIR"
   openssl req -x509 -nodes -days 825 -newkey rsa:2048 \
@@ -1600,7 +1600,7 @@ _ssl_nginx_reload() {
     docker compose exec nginx nginx -s reload && \
     ok "Nginx reloaded." || err "Konfigurasi nginx ada error!"
   else
-    info "Nginx belum jalan — memulai nginx..."
+    info "Nginx belum jalan: memulai nginx..."
     docker compose up -d --no-deps nginx && ok "Nginx started." || err "Gagal menjalankan nginx!"
   fi
 }
@@ -1628,9 +1628,9 @@ _ssl_self_signed() {
   _ssl_nginx_reload
 }
 
-# ── 7b. Let's Encrypt — HTTP challenge (domain tunggal, gratis) ───────────────
+# ── 7b. Let's Encrypt: HTTP challenge (domain tunggal, gratis) ───────────────
 _ssl_letsencrypt_http() {
-  echo -e "\n${W}  Let's Encrypt — HTTP Challenge${NC}"
+  echo -e "\n${W}  Let's Encrypt: HTTP Challenge${NC}"
   echo "  ─────────────────────────────────────────────"
   echo -e "  ${G}Gratis. Browser trust penuh.${NC}"
   echo "  Syarat: port 80 terbuka, domain sudah mengarah ke server ini."
@@ -1642,11 +1642,11 @@ _ssl_letsencrypt_http() {
   mkdir -p "$CERTS_DIR"
   info "Menerbitkan sertifikat via webroot challenge..."
 
-  # Jalankan certbot — pakai docker jika tersedia, fallback ke host
+  # Jalankan certbot: pakai docker jika tersedia, fallback ke host
   local certbot_cmd
   if _nginx_jalan; then
     # --entrypoint certbot: entrypoint layanan certbot adalah loop `renew` tanpa akhir (lihat
-    # docker-compose.yml) — tanpa override, argumen certonly diabaikan dan perintah menggantung.
+    # docker-compose.yml): tanpa override, argumen certonly diabaikan dan perintah menggantung.
     certbot_cmd="docker compose --profile certbot run --rm --entrypoint certbot certbot"
   elif command -v certbot &>/dev/null; then
     certbot_cmd="certbot"
@@ -1668,7 +1668,7 @@ _ssl_letsencrypt_http() {
   _ssl_dhparam
   _ssl_nginx_reload
   ok "Let's Encrypt HTTP selesai. Sertifikat berlaku 90 hari."
-  _ssl_cron_bila_le || warn "Sertifikat diterbitkan certbot di host — perpanjangan otomatis tidak dipasang; perpanjang lewat menu 8 → 2 sebelum 90 hari."
+  _ssl_cron_bila_le || warn "Sertifikat diterbitkan certbot di host: perpanjangan otomatis tidak dipasang; perpanjang lewat menu 8 → 2 sebelum 90 hari."
 }
 
 # Perpanjangan otomatis Let's Encrypt (cron harian). certbot hanya memperpanjang sertifikat yang sisa masa
@@ -1676,12 +1676,12 @@ _ssl_letsencrypt_http() {
 # deploy-hook menyalin sertifikat baru ke config/nginx/certs, lalu nginx di-reload. Idempoten.
 _ssl_pasang_cron_renew() {
   command -v crontab &>/dev/null || {
-    warn "crontab tidak tersedia — perpanjang manual lewat menu 8 → 2 sebelum 90 hari."; return 0; }
+    warn "crontab tidak tersedia: perpanjang manual lewat menu 8 → 2 sebelum 90 hari."; return 0; }
   local hook='cp "$RENEWED_LINEAGE/fullchain.pem" /certs/cert.pem && cp "$RENEWED_LINEAGE/chain.pem" /certs/chain.pem && cp "$RENEWED_LINEAGE/privkey.pem" /certs/key.pem'
   local baris="17 3 * * * cd $(pwd) && docker compose --profile certbot run --rm --entrypoint certbot certbot renew --quiet --deploy-hook '$hook' && docker compose exec -T nginx nginx -s reload >/dev/null 2>&1 # geomdb-ssl-renew"
   ( crontab -l 2>/dev/null | grep -v "# geomdb-ssl-renew"; echo "$baris" ) | crontab - \
     && ok "Perpanjangan otomatis Let's Encrypt terpasang (cron harian 03:17)." \
-    || warn "Gagal memasang cron perpanjangan — perpanjang manual lewat menu 8 → 2 sebelum 90 hari."
+    || warn "Gagal memasang cron perpanjangan: perpanjang manual lewat menu 8 → 2 sebelum 90 hari."
 }
 
 # Sertifikat yang sedang disajikan nginx diterbitkan Let's Encrypt?
@@ -1689,10 +1689,10 @@ _ssl_le_dipakai() {
   openssl x509 -noout -issuer -in "$CERTS_DIR/cert.pem" 2>/dev/null | grep -qi "let's encrypt"
 }
 
-# Pasang cron perpanjangan hanya bila certbot Docker memegang sertifikat webroot (HTTP) — hanya itu yang bisa
+# Pasang cron perpanjangan hanya bila certbot Docker memegang sertifikat webroot (HTTP): hanya itu yang bisa
 # diperpanjang cron ini tanpa interaksi. Sertifikat dari certbot di host (cara sebelum v1.1.42), wildcard
 # (DNS), atau komersial tidak mendapat cron yang akan gagal setiap hari. Image certbot yang belum pernah
-# ditarik berarti certbot Docker belum pernah dipakai di server ini — tidak ditarik hanya untuk memeriksa.
+# ditarik berarti certbot Docker belum pernah dipakai di server ini: tidak ditarik hanya untuk memeriksa.
 _ssl_cron_bila_le() {
   local img; img="$(_compose_image certbot)"
   if [[ -n "$img" ]] && docker image inspect "$img" &>/dev/null \
@@ -1704,9 +1704,9 @@ _ssl_cron_bila_le() {
   return 1
 }
 
-# ── 7c. Let's Encrypt — DNS challenge (wildcard, gratis) ─────────────────────
+# ── 7c. Let's Encrypt: DNS challenge (wildcard, gratis) ─────────────────────
 _ssl_letsencrypt_dns() {
-  echo -e "\n${W}  Let's Encrypt — DNS Challenge (Wildcard)${NC}"
+  echo -e "\n${W}  Let's Encrypt: DNS Challenge (Wildcard)${NC}"
   echo "  ─────────────────────────────────────────────"
   echo -e "  ${G}Gratis. Satu cert untuk semua subdomain (*.domain.go.id).${NC}"
   echo -e "  ${Y}Syarat: akses ke panel DNS domain tersebut.${NC}"
@@ -1756,7 +1756,7 @@ _ssl_letsencrypt_dns() {
 
   _ssl_nginx_reload
   ok "Let's Encrypt Wildcard *.${domain_root} selesai!"
-  warn "Perpanjangan wildcard harus manual — jalankan menu 'Perpanjang sertifikat' tiap 60 hari."
+  warn "Perpanjangan wildcard harus manual: jalankan menu 'Perpanjang sertifikat' tiap 60 hari."
 }
 
 _ssl_copy_le_certs() {
@@ -1787,7 +1787,7 @@ _ssl_copy_le_certs() {
 _ssl_commercial() {
   echo -e "\n${W}  Sertifikat Komersial${NC}"
   echo "  ─────────────────────────────────────────────"
-  echo -e "  ${C}Berbayar — DigiCert, GeoTrust, Sectigo, Comodo, BSrE BSSN${NC}"
+  echo -e "  ${C}Berbayar: DigiCert, GeoTrust, Sectigo, Comodo, BSrE BSSN${NC}"
   echo "  Mendukung wildcard, chain penuh, OCSP stapling."
   echo ""
 
@@ -1828,7 +1828,7 @@ _ssl_commercial() {
         -out "$CERTS_DIR/key.pem" 2>/dev/null
       openssl pkcs12 -in "$f_pfx" -nokeys \
         -out "$CERTS_DIR/cert.pem" 2>/dev/null
-      warn "Tidak ada chain.pem terpisah — OCSP stapling perlu dikonfigurasi manual."
+      warn "Tidak ada chain.pem terpisah: OCSP stapling perlu dikonfigurasi manual."
       ;;
     0) return ;;
     *) warn "Format tidak valid."; return ;;
@@ -1879,11 +1879,11 @@ _ssl_renew() {
     return
   fi
 
-  # nginx membaca salinan di $CERTS_DIR, bukan /etc/letsencrypt — tanpa salin ulang, sertifikat lama
+  # nginx membaca salinan di $CERTS_DIR, bukan /etc/letsencrypt: tanpa salin ulang, sertifikat lama
   # tetap disajikan walau sudah diperpanjang.
   [[ -n "$domain" ]] && _ssl_copy_le_certs "$domain"
   _ssl_nginx_reload
-  _ssl_cron_bila_le || info "Perpanjangan otomatis hanya untuk sertifikat Let's Encrypt HTTP yang diterbitkan lewat menu 8 — sertifikat ini tetap diperpanjang lewat menu 8 → 2."
+  _ssl_cron_bila_le || info "Perpanjangan otomatis hanya untuk sertifikat Let's Encrypt HTTP yang diterbitkan lewat menu 8: sertifikat ini tetap diperpanjang lewat menu 8 → 2."
 }
 
 # ── 7f. Konfigurasi WAF ───────────────────────────────────────────────────────
@@ -1893,12 +1893,12 @@ _waf_status() {
   if grep -q "^set_real_ip_from" "$REAL_IP_CONF" 2>/dev/null; then
     local count
     count=$(grep -c "^set_real_ip_from" "$REAL_IP_CONF" 2>/dev/null || echo 0)
-    echo -e "  WAF    : ${G}Aktif — $count IP/subnet dipercaya${NC}"
+    echo -e "  WAF    : ${G}Aktif; $count IP/subnet dipercaya${NC}"
   else
     echo -e "  WAF    : ${DIM}Tidak dikonfigurasi${NC}"
   fi
 
-  # Cek mode nginx — apakah SSL aktif atau HTTP-only
+  # Cek mode nginx: apakah SSL aktif atau HTTP-only
   if [[ -f "config/nginx/conf.d/geomdb-ssl.conf" ]]; then
     echo -e "  Mode   : ${G}HTTPS (SSL di Nginx)${NC}"
   else
@@ -1940,7 +1940,7 @@ _waf_configure() {
 }
 
 _waf_ssl_termination() {
-  echo -e "\n${W}  WAF — SSL Termination${NC}"
+  echo -e "\n${W}  WAF: SSL Termination${NC}"
   echo "  ─────────────────────────────────────────────"
   echo -e "  ${Y}Mode ini: cert ada di WAF, Nginx terima HTTP dari WAF.${NC}"
   echo ""
@@ -1959,7 +1959,7 @@ _waf_ssl_termination() {
     ok "SSL config dinonaktifkan (geomdb-ssl.conf.disabled)"
   fi
 
-  # Update geomdb.conf — hapus redirect, langsung proxy
+  # Update geomdb.conf: hapus redirect, langsung proxy
   _waf_update_http_conf
   _waf_set_ips
   _ssl_nginx_reload
@@ -1973,7 +1973,7 @@ _waf_ssl_termination() {
 }
 
 _waf_passthrough() {
-  echo -e "\n${W}  WAF — SSL Pass-through${NC}"
+  echo -e "\n${W}  WAF: SSL Pass-through${NC}"
   echo "  ─────────────────────────────────────────────"
   echo -e "  ${G}Mode ini: Nginx tetap handle SSL, WAF hanya inspeksi.${NC}"
   echo ""
@@ -1993,14 +1993,14 @@ _waf_passthrough() {
 
   echo ""
   echo -e "  ${Y}Rekomendasi SSL dengan WAF pass-through:${NC}"
-  echo "  • Let's Encrypt DNS challenge (opsi c) — paling kompatibel"
-  echo "  • Sertifikat komersial (opsi d) — jika instansi sudah punya"
-  echo -e "  • ${R}Hindari Let's Encrypt HTTP${NC} — WAF mungkin blokir /.well-known/"
+  echo "  • Let's Encrypt DNS challenge (opsi c): paling kompatibel"
+  echo "  • Sertifikat komersial (opsi d): jika instansi sudah punya"
+  echo -e "  • ${R}Hindari Let's Encrypt HTTP${NC}: WAF mungkin blokir /.well-known/"
   _ssl_nginx_reload
 }
 
 _waf_reencrypt() {
-  echo -e "\n${W}  WAF — SSL Re-encryption${NC}"
+  echo -e "\n${W}  WAF: SSL Re-encryption${NC}"
   echo "  ─────────────────────────────────────────────"
   echo -e "  ${C}Mode ini: WAF punya cert publik, Nginx pakai self-signed.${NC}"
   echo "  WAF-ke-Nginx tetap terenkripsi HTTPS."
@@ -2046,17 +2046,17 @@ _waf_update_http_conf() {
   # Update geomdb.conf.template agar tidak redirect ke HTTPS (karena WAF sudah handle)
   local conf="config/nginx/conf.d/geomdb.conf.template"
   if grep -q "Mode WAF" "$conf" 2>/dev/null; then
-    ok "Nginx sudah dalam mode WAF — template tidak diubah."
+    ok "Nginx sudah dalam mode WAF: template tidak diubah."
     return
   fi
   cat > "$conf" << 'NGINXCONF'
-# ─── Upstream — container Next.js ────────────────────────────────────────────
+# ─── Upstream: container Next.js ────────────────────────────────────────────
 upstream nextjs {
     server app:${PORT_APP};
     keepalive 16;
 }
 
-# ─── HTTP — Mode WAF SSL Termination ──────────────────────────────────────────
+# ─── HTTP: Mode WAF SSL Termination ──────────────────────────────────────────
 # SSL dihandle WAF/reverse proxy eksternal. Nginx terima HTTP dari WAF.
 # X-Forwarded-Proto di-hardcode "https" karena WAF selalu terminate HTTPS.
 server {
@@ -2098,7 +2098,7 @@ server {
         proxy_read_timeout 30s;
     }
 
-    # ─── Public API — cacheable oleh browser & CDN ───────────────────────────
+    # ─── Public API: cacheable oleh browser & CDN ───────────────────────────
     location ~* ^/(api/public/|api/standar/|api/dokumentasi/) {
         limit_req zone=api burst=80 nodelay;
         proxy_pass         http://nextjs;
@@ -2111,7 +2111,7 @@ server {
         proxy_read_timeout 30s;
     }
 
-    # ─── Next.js static assets — cache 1 tahun ───────────────────────────────
+    # ─── Next.js static assets: cache 1 tahun ───────────────────────────────
     location /_next/static/ {
         proxy_pass         http://nextjs;
         proxy_http_version 1.1;
@@ -2119,7 +2119,7 @@ server {
         add_header Cache-Control "public, max-age=31536000, immutable" always;
     }
 
-    # ─── WhatsApp SSE — koneksi long-lived, jangan dibuffer ──────────────────
+    # ─── WhatsApp SSE: koneksi long-lived, jangan dibuffer ──────────────────
     location ~ /api/admin/organisasi/wa/connect$ {
         proxy_pass         http://nextjs;
         proxy_http_version 1.1;
@@ -2145,7 +2145,7 @@ server {
         proxy_send_timeout 600s;
     }
 
-    # ─── Login & OTP — brute force protection ────────────────────────────────
+    # ─── Login & OTP: brute force protection ────────────────────────────────
     location /api/auth/otp/ {
         limit_req zone=auth burst=5 nodelay;
         proxy_pass         http://nextjs;
@@ -2306,7 +2306,7 @@ fn_ssl_menu() {
       (( days_left <= 30 )) && status_color=$Y
       (( days_left <= 14 )) && status_color=$R
 
-      printf "  Status : ${status_color}%s — %d hari tersisa${NC}\n" \
+      printf "  Status : ${status_color}%s; %d hari tersisa${NC}\n" \
         "${issuer:-Unknown CA}" "$days_left"
     else
       echo -e "  Status : ${Y}Belum ada sertifikat${NC}"
@@ -2359,20 +2359,20 @@ fn_deploy_local() {
   _geoserver_sync_env
 
   local port="${PORT_APP:-3000}"
-  echo -e "\n${W}  Deploy Lokal${NC} — akses di ${C}http://localhost:${port}${NC}"
+  echo -e "\n${W}  Deploy Lokal${NC}: akses di ${C}http://localhost:${port}${NC}"
   echo "  ─────────────────────────────"
 
   # Pilih cara instalasi image aplikasi
   _pick_install_method
 
   # 1. Infra (postgres, redis, minio, pycsw)
-  # Mode tarball (offline): skip pull — gunakan image yang sudah ada di cache lokal.
+  # Mode tarball (offline): skip pull; gunakan image yang sudah ada di cache lokal.
   # Jika belum pernah di-pull, jalankan sekali: docker compose pull postgres redis minio pycsw nginx (+ geoserver bila aktif)
   if [[ "${INSTALL_METHOD:-local}" != "tarball" ]]; then
     info "Pull image infra terbaru..."
     docker compose pull $(_infra_services) nginx
   else
-    info "Mode offline (tarball) — memeriksa cache image infra..."
+    info "Mode offline (tarball): memeriksa cache image infra..."
     _ensure_infra_images || return 1
   fi
   # ext_serv-main/.env opsional (konfigurasi WA extra), tapi wajib ada sebagai file
@@ -2416,12 +2416,12 @@ fn_deploy_local() {
   user_count=$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tAq \
     -c 'SELECT COUNT(*) FROM "User";' 2>/dev/null | tr -d '[:space:]' || echo "0")
   if [[ "$user_count" == "0" ]]; then
-    info "Database kosong — menjalankan seed data awal..."
+    info "Database kosong: menjalankan seed data awal..."
     docker compose run --rm migrate npx tsx prisma/seed.ts && ok "Seed selesai."
   else
-    info "Database sudah berisi data ($user_count user) — seed awal dilewati."
+    info "Database sudah berisi data ($user_count user): seed awal dilewati."
     # Saat upgrade: perbarui HANYA dokumentasi (panduan + FAQ) agar konten terbaru
-    # ikut terpasang. Aman — tidak menyentuh user/pengaturan/standar/metadata.
+    # ikut terpasang. Aman: tidak menyentuh user/pengaturan/standar/metadata.
     info "Memperbarui dokumentasi (panduan + FAQ)..."
     docker compose run --rm migrate npx tsx prisma/seed-docs-only.ts \
       && ok "Dokumentasi diperbarui." || warn "Update dokumentasi dilewati."
@@ -2435,7 +2435,7 @@ fn_deploy_local() {
   local ext_tries=0
   until docker compose exec -T ext-serv node -e "fetch('http://localhost:${PORT_EXT_SERV:-3007}/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" &>/dev/null; do
     ext_tries=$((ext_tries + 1))
-    [[ $ext_tries -ge 20 ]] && { warn "ext-serv belum healthy setelah 40 detik — lanjutkan deploy."; break; }
+    [[ $ext_tries -ge 20 ]] && { warn "ext-serv belum healthy setelah 40 detik: lanjutkan deploy."; break; }
     sleep 2
   done
   ok "ext-serv healthy."
@@ -2470,7 +2470,7 @@ _port_in_use() {
   if command -v netstat &>/dev/null; then
     netstat -tlnp 2>/dev/null | grep -qE ":${port}([[:space:]]|$)" && return 0
   fi
-  # Fallback bash built-in — bungkus timeout agar tidak hang jika port tidak listen
+  # Fallback bash built-in: bungkus timeout agar tidak hang jika port tidak listen
   if command -v timeout &>/dev/null; then
     timeout 1 bash -c "(: < /dev/tcp/127.0.0.1/${port})" 2>/dev/null && return 0
   else
@@ -2542,7 +2542,7 @@ _validate_ssl_chain() {
   info "Memeriksa SSL chain untuk ${host}:${port}..."
 
   if ! command -v openssl &>/dev/null; then
-    warn "openssl tidak ditemukan — validasi SSL dilewati."
+    warn "openssl tidak ditemukan: validasi SSL dilewati."
     return 0
   fi
 
@@ -2599,7 +2599,7 @@ _valid_url() {
   [[ "$1" =~ ^https?://[a-zA-Z0-9._\-]+(:[0-9]+)?(/.*)?$ ]]
 }
 
-# Nomor WA/HP — return 0 jika valid atau kosong (opsional)
+# Nomor WA/HP: return 0 jika valid atau kosong (opsional)
 # Pesan error disimpan di _PHONE_ERR
 _PHONE_ERR=""
 _valid_phone_wa() {
@@ -2622,7 +2622,7 @@ _valid_phone_wa() {
   local p
   for p in "${LANDLINE[@]}"; do
     [[ "$norm" == "${p}"* ]] && {
-      _PHONE_ERR="Terdeteksi nomor telepon kantor/PSTN. WhatsApp OTP tidak bisa dikirim ke nomor kantor — gunakan nomor HP (contoh: 081234567890)."
+      _PHONE_ERR="Terdeteksi nomor telepon kantor/PSTN. WhatsApp OTP tidak bisa dikirim ke nomor kantor: gunakan nomor HP (contoh: 081234567890)."
       return 1
     }
   done
@@ -2653,7 +2653,7 @@ fn_generate_env() {
     [[ "${_ov,,}" == "y" ]] || { warn "Dibatalkan."; return; }
 
     # Cadangkan SEBELUM menimpa. Tanpa ini, secret lama lenyap dan data yang
-    # terenkripsi dengannya tidak akan pernah bisa dibuka lagi — pernah terjadi
+    # terenkripsi dengannya tidak akan pernah bisa dibuka lagi: pernah terjadi
     # di lapangan dan membuat sertifikat PKI sebuah instansi tidak terpakai.
     _gen_stamp="$(date +%Y%m%d-%H%M%S)"
     for _f in ".env" "ext_serv-main/.env"; do
@@ -2676,10 +2676,10 @@ fn_generate_env() {
     echo ""
     echo -e "  ${G}✓${NC} File konfigurasi Excel ditemukan: ${W}${_excel_file}${NC}"
     if ! command -v python3 &>/dev/null; then
-      warn "Python3 tidak tersedia — tidak bisa membaca Excel. Lanjutkan wizard manual."
+      warn "Python3 tidak tersedia: tidak bisa membaca Excel. Lanjutkan wizard manual."
     else
       if ! python3 -c "import openpyxl" 2>/dev/null; then
-        warn "Modul openpyxl belum terinstal — mencoba instal otomatis..."
+        warn "Modul openpyxl belum terinstal: mencoba instal otomatis..."
         local _oxl_ok=false
         # Coba pip3 / python3 -m pip, lalu dengan --break-system-packages (PEP 668),
         # lalu package manager distro sebagai fallback terakhir.
@@ -2711,7 +2711,7 @@ fn_generate_env() {
       echo ""
       echo "  1) Server sudah punya geoportal"
       echo -e "     ${DIM}→ Aplikasi diakses di sub-path: /geomdb-hub${NC}"
-      echo "  2) Server dedicated — aplikasi saja"
+      echo "  2) Server dedicated: aplikasi saja"
       echo -e "     ${DIM}→ Aplikasi diakses di root / (URL langsung)${NC}"
       echo "  3) Sub-direktori kustom"
       echo -e "     ${DIM}→ Sub-path tertentu, mis. /metadata (image harus sudah di-build via GitHub Actions)${NC}"
@@ -2746,13 +2746,13 @@ fn_generate_env() {
         read -rp "  Server sudah punya Nginx di luar Docker? (y/N): " _v
         if [[ "${_v,,}" == "y" ]]; then
           _xl_ext_nginx="true"
-          warn "Mode Nginx eksternal — Docker Nginx dan Certbot tidak akan dijalankan."
+          warn "Mode Nginx eksternal: Docker Nginx dan Certbot tidak akan dijalankan."
           info "Arahkan Nginx Anda ke port app (Next.js) dan ext-serv sesuai yang dikonfigurasi di Excel."
         else
-          info "Mode Nginx Docker — Nginx container akan dikelola oleh deploy.sh."
+          info "Mode Nginx Docker: Nginx container akan dikelola oleh deploy.sh."
         fi
       else
-        warn "Nginx dilewati — app dapat diakses langsung via port Next.js."
+        warn "Nginx dilewati: app dapat diakses langsung via port Next.js."
       fi
 
       # ── 3. WhatsApp OTP ───────────────────────────────────────────────────
@@ -2808,7 +2808,7 @@ fn_generate_env() {
 
       # ── 5. Keamanan & validasi layer (kunci wajib, Bagian 7 Excel) ────────
       # Isian Excel jadi default, tetapi tetap dikonfirmasi & divalidasi di sini
-      # dengan aturan yang sama seperti menu v — form lama tanpa Bagian 7 pun
+      # dengan aturan yang sama seperti menu v: form lama tanpa Bagian 7 pun
       # tetap jalan (operator mengetik langsung).
       local _xl_kw
       _xl_kw="$(python3 - "$_excel_file" <<'GEOMDB_XLKW_EOF' 2>/dev/null || true
@@ -2822,7 +2822,7 @@ GEOMDB_XLKW_EOF
 )"
       echo ""
       echo -e "  ${W}┌─ Keamanan & Validasi Layer ───────────────────────────────────┐${NC}"
-      echo -e "  ${DIM}Tiga isian ini WAJIB — nilai dari Excel (Bagian 7) jadi default.${NC}"
+      echo -e "  ${DIM}Tiga isian ini WAJIB: nilai dari Excel (Bagian 7) jadi default.${NC}"
       echo -e "  ${DIM}Bisa diubah lagi nanti lewat menu v (Verifikasi .env).${NC}"
       local _xl_k _xl_ssrf _xl_arcgis _xl_vlayer
       for _xl_k in SSRF_TRUSTED_DOMAINS ARCGIS_PROBE_DOMAINS VALIDASI_LAYER_WMS; do
@@ -2995,8 +2995,8 @@ def generate(cfg):
     custom_img_line=f"GEOMDB_APP_IMAGE={custom_img}" if custom_img else ""
     tl=f"SEED_ADMIN_TELEPON={tel}" if tel else ""
     main_env=f"""# ════════════════════════════════════════════════════════════
-#  Geomdb Hub — Environment Configuration
-#  Di-generate oleh deploy.sh — {now}
+#  Geomdb Hub: Environment Configuration
+#  Di-generate oleh deploy.sh: {now}
 # ════════════════════════════════════════════════════════════
 #
 #  Cara mengubah konfigurasi:
@@ -3009,7 +3009,7 @@ def generate(cfg):
 #     Perubahan build-time (NEXT_PUBLIC_*, WA_ENABLED, BASE_PATH):
 #       docker compose up -d --build app
 #
-#  ⚠  JANGAN ubah setelah data ada — akan merusak data yang tersimpan:
+#  ⚠  JANGAN ubah setelah data ada: akan merusak data yang tersimpan:
 #     POSTGRES_PASSWORD · MINIO_ROOT_PASSWORD · REDIS_PASSWORD
 #     ENCRYPTION_KEY · NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 # ════════════════════════════════════════════════════════════
@@ -3031,7 +3031,7 @@ ENCRYPTION_KEY="{enc}"
 NEXT_PUBLIC_APP_URL="{full_url}"
 # APP_URL = URL absolut RUNTIME untuk link sisi-server (email/redirect/CSW/XML).
 APP_URL="{full_url}"
-# Kunci enkripsi Server Actions Next.js — HARUS STABIL antar-build.
+# Kunci enkripsi Server Actions Next.js: HARUS STABIL antar-build.
 NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="{sa}"
 {bpl}
 {custom_img_line}
@@ -3073,7 +3073,7 @@ DB_POOL_MAX="10"
 
 # Jumlah render thumbnail yang boleh berjalan BERSAMAAN di server. Tiap render
 # memakai sharp (CPU berat); terlalu banyak sekaligus menjenuhkan prosesor dan
-# menyendat seluruh aplikasi. Bawaan 2 — naikkan hanya bila CPU lega.
+# menyendat seluruh aplikasi. Bawaan 2: naikkan hanya bila CPU lega.
 THUMB_RENDER_CONCURRENCY="2"
 
 # Di Docker: di-override ke http://minio:9000
@@ -3124,7 +3124,7 @@ EXT_SERV_URL="http://localhost:{p_ext}"
 EXT_SERV_API_KEY="{sk}"
 # Di Docker: EXT_SERV_URL di-override ke http://ext-serv:3007
 
-# ─── Keamanan & validasi layer (wajib — cek ulang via menu v) ─
+# ─── Keamanan & validasi layer (wajib: cek ulang via menu v) ─
 # Domain server geo instansi yang resolve ke IP internal. Diloloskan SEBELUM
 # cek DNS/IP, jadi sebutkan sesempit mungkin; MENGGANTI bawaan
 # .big.go.id,.ina-sdi.or.id. Titik di depan = semua subdomain. Jangan .go.id.
@@ -3181,8 +3181,8 @@ SEED_ADMIN_ORG="{org}"
 SEED_ADMIN_JABATAN="{jb}"
 {tl}
 """
-    ext_env=f"""# ext-serv — Environment Configuration
-# Di-generate oleh deploy.sh — {now}
+    ext_env=f"""# ext-serv: Environment Configuration
+# Di-generate oleh deploy.sh: {now}
 PORT=3007
 NODE_ENV=production
 ALLOWED_ORIGINS={app_url},http://localhost:{p_app}
@@ -3245,7 +3245,7 @@ def preview(cfg):
     def sep(): print("  ├──────────────────────────────────────────────────────────────────┤")
     print()
     print(f"{W}  ┌──────────────────────────────────────────────────────────────────┐")
-    print(f"  │          PRATINJAU KONFIGURASI — PERIKSA SEBELUM LANJUT         │{NC}")
+    print(f"  │          PRATINJAU KONFIGURASI: PERIKSA SEBELUM LANJUT         │{NC}")
     sep()
     row("URL Publik (lengkap):",full_url); row("Sub-path:",base_path or "(root /)")
     sep()
@@ -3292,10 +3292,10 @@ print(); info(f"Membaca konfigurasi dari: {xlsx}")
 cfg=load_excel(xlsx)
 cfg["_GEOPORTAL"]=geo; cfg["_USE_NGINX"]=un; cfg["_EXT_NGINX"]=en; cfg["_WA_ENABLED"]=wa
 # Kunci wajib keamanan/validasi layer: ditanya & divalidasi di terminal (argv[9..11]),
-# bukan dari Excel — form Excel tidak memuatnya.
+# bukan dari Excel: form Excel tidak memuatnya.
 for _i,_k in ((9,"SSRF_TRUSTED_DOMAINS"),(10,"ARCGIS_PROBE_DOMAINS"),(11,"VALIDASI_LAYER_WMS")):
     if len(sys.argv)>_i and sys.argv[_i].strip(): cfg[_k]=sys.argv[_i].strip()
-# GEOPORTAL_NETWORK diambil dari terminal (argv[6]), bukan Excel — agar bisa deteksi network live
+# GEOPORTAL_NETWORK diambil dari terminal (argv[6]), bukan Excel: agar bisa deteksi network live
 if gnet_arg is not None: cfg["GEOPORTAL_NETWORK"]=gnet_arg
 if custom_path_arg: cfg["_CUSTOM_PATH"]=custom_path_arg
 if custom_img_arg:  cfg["_CUSTOM_APP_IMAGE"]=custom_img_arg
@@ -3337,7 +3337,7 @@ GEOMDB_PY_EOF
   # ── Aplikasi ──────────────────────────────────────────────────────────────
   echo -e "\n  ${W}┌─ Aplikasi ──────────────────────────────────────────────────┐${NC}"
   echo -e "  ${DIM}Origin (scheme + domain/IP + port) tempat aplikasi diakses dari browser.${NC}"
-  echo -e "  ${DIM}JANGAN sertakan sub-path di sini — sub-path ditanya terpisah di bawah.${NC}"
+  echo -e "  ${DIM}JANGAN sertakan sub-path di sini: sub-path ditanya terpisah di bawah.${NC}"
   echo -e "  ${DIM}Dipakai untuk: OAuth2 redirect URI, link email, konfigurasi CORS.${NC}"
   echo -e "  ${DIM}Contoh production: https://metadata.instansi.go.id${NC}"
   echo -e "  ${DIM}Contoh lokal     : http://localhost${NC}"
@@ -3359,7 +3359,7 @@ GEOMDB_PY_EOF
   echo ""
   echo "  1) Server sudah punya geoportal"
   echo -e "     ${DIM}→ Aplikasi diakses di: ${APP_URL}/geomdb-hub${NC}"
-  echo "  2) Server dedicated — aplikasi saja"
+  echo "  2) Server dedicated: aplikasi saja"
   echo -e "     ${DIM}→ Aplikasi diakses di: ${APP_URL} (root /)${NC}"
   echo "  3) Sub-direktori kustom"
   echo -e "     ${DIM}→ Aplikasi diakses di sub-path tertentu (mis. /metadata)${NC}"
@@ -3390,10 +3390,10 @@ GEOMDB_PY_EOF
   # ── Akun Admin (seed pertama kali) ────────────────────────────────────────
   echo -e "\n  ${W}┌─ Akun Admin (dibuat saat seed database pertama kali) ──────┐${NC}"
   echo -e "  ${DIM}Akun ini hanya dibuat SEKALI saat database pertama kali diisi.${NC}"
-  echo -e "  ${DIM}Simpan email dan password ini — digunakan untuk login pertama.${NC}"
+  echo -e "  ${DIM}Simpan email dan password ini: digunakan untuk login pertama.${NC}"
   local SEED_ADMIN_EMAIL SEED_ADMIN_PASSWORD SEED_ADMIN_NAME SEED_ADMIN_ORG SEED_ADMIN_JABATAN SEED_ADMIN_TELEPON
   echo -e "  ${Y}⚠  Gunakan email yang benar-benar bisa Anda akses sekarang!${NC}"
-  echo -e "  ${DIM}Kode OTP akan dikirim ke email ini setiap kali login — jika email salah${NC}"
+  echo -e "  ${DIM}Kode OTP akan dikirim ke email ini setiap kali login: jika email salah${NC}"
   echo -e "  ${DIM}atau tidak bisa diakses, Anda tidak akan bisa masuk ke aplikasi.${NC}"
   while true; do
     read -rp "  Email admin                              : " SEED_ADMIN_EMAIL
@@ -3458,18 +3458,18 @@ GEOMDB_PY_EOF
   if [[ "${_v,,}" == "y" ]]; then
     use_nginx="true"
     echo -e "  ${DIM}Jika server sudah punya Nginx sendiri (bukan Docker), pilih Y.${NC}"
-    echo -e "  ${DIM}Deploy.sh tidak akan menjalankan Nginx container — konfigurasi di luar Docker.${NC}"
+    echo -e "  ${DIM}Deploy.sh tidak akan menjalankan Nginx container: konfigurasi di luar Docker.${NC}"
     echo -e "  ${DIM}Pilih N jika ingin Nginx dijalankan otomatis sebagai Docker container.${NC}"
     read -rp "  Server sudah punya Nginx di luar Docker? (y/N): " _v
     if [[ "${_v,,}" == "y" ]]; then
       ext_nginx="true"
-      warn "Mode Nginx eksternal — Docker Nginx dan Certbot tidak akan dijalankan."
+      warn "Mode Nginx eksternal: Docker Nginx dan Certbot tidak akan dijalankan."
       info "Arahkan Nginx Anda ke port ${C}app (Next.js)${NC} dan port ${C}ext-serv${NC} sesuai yang dipilih nanti."
     else
-      info "Mode Nginx Docker — Nginx container akan dikelola oleh deploy.sh."
+      info "Mode Nginx Docker: Nginx container akan dikelola oleh deploy.sh."
     fi
   else
-    warn "Nginx dilewati — app dapat diakses langsung via port Next.js yang dipilih."
+    warn "Nginx dilewati: app dapat diakses langsung via port Next.js yang dipilih."
   fi
 
   # ── Port ─────────────────────────────────────────────────────────────────
@@ -3481,12 +3481,12 @@ GEOMDB_PY_EOF
   local P_HTTP="" P_HTTPS=""
   if [[ "$use_nginx" == "true" && "$ext_nginx" == "false" ]]; then
     echo -e "  ${DIM}Port 80/443 harus terbuka di firewall untuk Nginx menerima request dari internet.${NC}"
-    _ask_port "Port HTTP  (Nginx — akses publik)     " "80";  P_HTTP="$_PORT_RESULT"
-    _ask_port "Port HTTPS (Nginx — akses publik SSL) " "443"; P_HTTPS="$_PORT_RESULT"
+    _ask_port "Port HTTP  (Nginx: akses publik)     " "80";  P_HTTP="$_PORT_RESULT"
+    _ask_port "Port HTTPS (Nginx: akses publik SSL) " "443"; P_HTTPS="$_PORT_RESULT"
   fi
   echo -e "  ${DIM}Port internal Next.js. Jika pakai Nginx, port ini tidak perlu buka di firewall.${NC}"
   _ask_port "Port Next.js app                      " "3000"; local P_APP="$_PORT_RESULT"
-  echo -e "  ${DIM}Port database PostgreSQL. Hanya diakses internal Docker — tidak perlu buka di firewall.${NC}"
+  echo -e "  ${DIM}Port database PostgreSQL. Hanya diakses internal Docker: tidak perlu buka di firewall.${NC}"
   _ask_port "Port PostgreSQL                       " "5432"; local P_PG="$_PORT_RESULT"
   echo -e "  ${DIM}Port Redis (session & cache). Hanya diakses internal Docker.${NC}"
   _ask_port "Port Redis                            " "6379"; local P_REDIS="$_PORT_RESULT"
@@ -3499,7 +3499,7 @@ GEOMDB_PY_EOF
   echo -e "  ${DIM}Port ext-serv (layanan email & WhatsApp). Diakses internal Docker.${NC}"
   _ask_port "Port ext-serv (email+WA API)          " "3007"; local P_EXT="$_PORT_RESULT"
 
-  # ── Docker Network — auto-detect ──────────────────────────────────────────
+  # ── Docker Network: auto-detect ──────────────────────────────────────────
   echo -e "\n  ${W}┌─ Docker Network ────────────────────────────────────────────┐${NC}"
   echo -e "  ${DIM}Mendeteksi subnet dan network yang sudah dipakai...${NC}"
 
@@ -3533,7 +3533,7 @@ GEOMDB_PY_EOF
   # Pilih network geoportal via nomor urut
   local GEOPORTAL_NETWORK=""
   echo ""
-  echo -e "  ${DIM}Ketik nomor network geoportal di atas — agar nginx geoportal bisa${NC}"
+  echo -e "  ${DIM}Ketik nomor network geoportal di atas: agar nginx geoportal bisa${NC}"
   echo -e "  ${DIM}proxy ke geomdb_app. Tekan Enter jika geomdb berdiri sendiri (standalone).${NC}"
   while true; do
     read -rp "  Nomor network geoportal (Enter = standalone): " _v
@@ -3577,12 +3577,12 @@ GEOMDB_PY_EOF
   echo -e "\n  ${W}┌─ Email (SMTP) ───────────────────────────────────────────────┐${NC}"
   echo -e "  ${G}ℹ  Konfigurasi SMTP dilakukan via dashboard admin setelah deploy.${NC}"
   echo -e "  ${DIM}Buka: Pengaturan Org → Email (SMTP) → Konfigurasi${NC}"
-  echo -e "  ${DIM}Tidak perlu mengisi SMTP di sini — data disimpan di database.${NC}"
+  echo -e "  ${DIM}Tidak perlu mengisi SMTP di sini: data disimpan di database.${NC}"
 
   # ── ext-serv Dashboard ────────────────────────────────────────────────────
   echo -e "\n  ${W}┌─ Dashboard ext-serv (/ui) ───────────────────────────────────┐${NC}"
   echo -e "  ${DIM}Dashboard web untuk memantau status WhatsApp, log email, dan uji kirim notifikasi.${NC}"
-  echo -e "  ${DIM}Diakses di: http://server:${P_EXT}/ui — hanya untuk admin teknis.${NC}"
+  echo -e "  ${DIM}Diakses di: http://server:${P_EXT}/ui; hanya untuk admin teknis.${NC}"
   echo -e "  ${DIM}Password dikosongkan = di-generate otomatis (aman, ditampilkan di akhir setup).${NC}"
   echo -e "  ${DIM}Hanya huruf, angka, underscore, dan tanda hubung. Tidak boleh ada spasi.${NC}"
   local UI_USER
@@ -3623,7 +3623,7 @@ GEOMDB_PY_EOF
 
   # ── Keamanan & validasi layer (kunci wajib, lihat _ENV_WAJIB_KEYS) ────────
   echo -e "\n  ${W}┌─ Keamanan & Validasi Layer ───────────────────────────────────┐${NC}"
-  echo -e "  ${DIM}Tiga isian ini WAJIB dan tidak punya default — baca hint tiap kunci.${NC}"
+  echo -e "  ${DIM}Tiga isian ini WAJIB dan tidak punya default: baca hint tiap kunci.${NC}"
   echo -e "  ${DIM}Bisa diubah lagi nanti lewat menu v (Verifikasi .env).${NC}"
   _tanya_kunci_wajib SSRF_TRUSTED_DOMAINS
   local SSRF_TRUSTED_DOMAINS="$_KW_NILAI"
@@ -3676,15 +3676,15 @@ GEOMDB_PY_EOF
     CSW_CONTACT_PHONE="${_v:-}"
     [[ -z "$CSW_CONTACT_PHONE" ]] && break
     if ! [[ "$CSW_CONTACT_PHONE" =~ ^[0-9]+$ ]]; then
-      echo -e "  ${R}✗${NC} Hanya angka yang diizinkan — tidak boleh ada huruf, spasi, atau simbol."
+      echo -e "  ${R}✗${NC} Hanya angka yang diizinkan: tidak boleh ada huruf, spasi, atau simbol."
       continue
     fi
     if (( ${#CSW_CONTACT_PHONE} < 5 )); then
-      echo -e "  ${R}✗${NC} Nomor terlalu pendek — minimal 5 digit."
+      echo -e "  ${R}✗${NC} Nomor terlalu pendek: minimal 5 digit."
       continue
     fi
     if (( ${#CSW_CONTACT_PHONE} > 20 )); then
-      echo -e "  ${R}✗${NC} Nomor terlalu panjang — maksimal 20 digit."
+      echo -e "  ${R}✗${NC} Nomor terlalu panjang: maksimal 20 digit."
       continue
     fi
     break
@@ -3695,7 +3695,7 @@ GEOMDB_PY_EOF
     read -rp "  Email kontak CSW (opsional)                 [  ]: " _v
     CSW_CONTACT_EMAIL="${_v:-}"
     if [[ -n "$CSW_CONTACT_EMAIL" ]] && ! _valid_email "$CSW_CONTACT_EMAIL"; then
-      echo -e "  ${R}✗${NC} Format email tidak valid. Contoh: ${W}metadata@instansi.go.id${NC} — atau kosongkan."
+      echo -e "  ${R}✗${NC} Format email tidak valid. Contoh: ${W}metadata@instansi.go.id${NC}; atau kosongkan."
       continue
     fi
     break
@@ -3720,7 +3720,7 @@ GEOMDB_PY_EOF
 
   echo ""
   echo -e "${W}  ┌──────────────────────────────────────────────────────────────────┐"
-  echo    "  │              RINGKASAN KONFIGURASI — PERIKSA SEBELUM LANJUT       │"
+  echo    "  │              RINGKASAN KONFIGURASI: PERIKSA SEBELUM LANJUT       │"
   echo    "  ├──────────────────────────────────────────────────────────────────┤"
   printf  "  │  %-28s %-37s│\n" "URL Publik (lengkap):" "$FULL_APP_URL"
   printf  "  │  %-28s %-37s│\n" "Sub-path:"            "${BASE_PATH:-(root /)}"
@@ -3760,7 +3760,7 @@ GEOMDB_PY_EOF
   echo    "  ├──────────────────────────────────────────────────────────────────┤"
   printf  "  │  %-28s %-37s│\n" "CSW Judul:"           "$CSW_TITLE"
   printf  "  │  %-28s %-37s│\n" "CSW Penyedia:"        "$CSW_PROVIDER_NAME"
-  printf  "  │  %-28s %-37s│\n" "CSW Kontak:"          "${CSW_CONTACT_NAME} / ${CSW_CONTACT_EMAIL:-—}"
+  printf  "  │  %-28s %-37s│\n" "CSW Kontak:"          "${CSW_CONTACT_NAME} / ${CSW_CONTACT_EMAIL:--}"
   printf  "  │  %-28s %-37s│\n" "CSW Kota:"            "${CSW_CONTACT_CITY}, ${CSW_CONTACT_PROVINCE}"
   echo -e "  └──────────────────────────────────────────────────────────────────┘${NC}"
   echo ""
@@ -3797,8 +3797,8 @@ GEOMDB_PY_EOF
   # ── Tulis .env (main app) ─────────────────────────────────────────────────
   cat > .env <<MAINENV
 # ════════════════════════════════════════════════════════════
-#  Geomdb Hub — Environment Configuration
-#  Di-generate oleh deploy.sh — $(date '+%Y-%m-%d %H:%M:%S')
+#  Geomdb Hub: Environment Configuration
+#  Di-generate oleh deploy.sh: $(date '+%Y-%m-%d %H:%M:%S')
 # ════════════════════════════════════════════════════════════
 #
 #  Cara mengubah konfigurasi:
@@ -3811,7 +3811,7 @@ GEOMDB_PY_EOF
 #     Perubahan build-time (NEXT_PUBLIC_*, WA_ENABLED, BASE_PATH):
 #       docker compose up -d --build app
 #
-#  ⚠  JANGAN ubah setelah data ada — akan merusak data yang tersimpan:
+#  ⚠  JANGAN ubah setelah data ada: akan merusak data yang tersimpan:
 #     POSTGRES_PASSWORD · MINIO_ROOT_PASSWORD · REDIS_PASSWORD
 #     ENCRYPTION_KEY · NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 # ════════════════════════════════════════════════════════════
@@ -3832,7 +3832,7 @@ ENCRYPTION_KEY="${ENC_KEY}"
 # ─── Aplikasi ────────────────────────────────────────────────
 NEXT_PUBLIC_APP_URL="${FULL_APP_URL}"
 APP_URL="${FULL_APP_URL}"
-# Kunci enkripsi Server Actions Next.js — HARUS STABIL antar-build agar action-ID
+# Kunci enkripsi Server Actions Next.js: HARUS STABIL antar-build agar action-ID
 # konsisten dan tidak muncul error "Failed to find Server Action".
 NEXT_SERVER_ACTIONS_ENCRYPTION_KEY="${SA_KEY}"
 $(  [[ -n "${BASE_PATH}" ]] && echo "NEXT_PUBLIC_BASE_PATH=${BASE_PATH}" )
@@ -3862,7 +3862,7 @@ MINIO_ROOT_PASSWORD="${MINIO_PASS}"
 
 # ─── Redis ───────────────────────────────────────────────────
 REDIS_PASSWORD="${REDIS_PASS}"
-# Sertakan password di URL — Redis dijalankan dengan --requirepass.
+# Sertakan password di URL: Redis dijalankan dengan --requirepass.
 # Tanpa ini, app yang dijalankan langsung (npm, di luar Docker) gagal NOAUTH.
 REDIS_URL="redis://:${REDIS_PASS}@localhost:${P_REDIS}"
 # Di Docker: di-override ke redis://:password@redis:6379 (lihat docker-compose.yml)
@@ -3881,7 +3881,7 @@ DB_POOL_MAX="10"
 
 # Jumlah render thumbnail yang boleh berjalan BERSAMAAN di server. Tiap render
 # memakai sharp (CPU berat); terlalu banyak sekaligus menjenuhkan prosesor dan
-# menyendat seluruh aplikasi. Bawaan 2 — naikkan hanya bila CPU lega.
+# menyendat seluruh aplikasi. Bawaan 2: naikkan hanya bila CPU lega.
 THUMB_RENDER_CONCURRENCY="2"
 
 # Di Docker: di-override ke http://minio:9000
@@ -3929,13 +3929,13 @@ GEOPORTAL_NETWORK=${GEOPORTAL_NETWORK}
 
 # ─── GeoServer bawaan (opsional) ─────────────────────────────
 # Server peta milik geomdb-hub sendiri (WMS/WFS/WCS), butuh ±1–1,5 GB RAM.
-# Aktif/nonaktif lewat deploy.sh menu "g" — menu itu sekaligus membuat
+# Aktif/nonaktif lewat deploy.sh menu "g", menu itu sekaligus membuat
 # GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD, GEODATA_TULIS_PASSWORD & PENGOLAH_API_KEY
 # (pengolah data spasial), menyesuaikan GEOSERVER_JAVA_OPTS dengan RAM, mengisi GEOSERVER_PUBLIC_URL
 # (origin aplikasi + /geoserver) dan COMPOSE_PROFILES=geoserver.
 GEOSERVER_ENABLED=false
 $( # Key opsional GeoServer: tidak dipancarkan saat generate (diisi menu "g"), tetapi
-   # pola echo di bawah membuat Verifikasi .env mengenalinya — tidak ditandai "asing".
+   # pola echo di bawah membuat Verifikasi .env mengenalinya: tidak ditandai "asing".
    [[ -n "${GS_PUBLIC_URL:-}" ]]       && echo "GEOSERVER_PUBLIC_URL=${GS_PUBLIC_URL}"
    [[ -n "${GS_ADMIN_PASSWORD:-}" ]]   && echo "GEOSERVER_ADMIN_PASSWORD=${GS_ADMIN_PASSWORD}"
    [[ -n "${GS_ADMIN_USER:-}" ]]       && echo "GEOSERVER_ADMIN_USER=${GS_ADMIN_USER}"
@@ -3953,7 +3953,7 @@ EXT_SERV_URL="http://localhost:${P_EXT}"
 EXT_SERV_API_KEY="${SHARED_KEY}"
 # Di Docker: EXT_SERV_URL di-override ke http://ext-serv:3007
 
-# ─── Keamanan & validasi layer (wajib — cek ulang via menu v) ─
+# ─── Keamanan & validasi layer (wajib: cek ulang via menu v) ─
 # Domain server geo instansi yang resolve ke IP internal. Diloloskan SEBELUM
 # cek DNS/IP, jadi sebutkan sesempit mungkin; MENGGANTI bawaan
 # .big.go.id,.ina-sdi.or.id. Titik di depan = semua subdomain. Jangan .go.id.
@@ -4022,13 +4022,13 @@ MAINENV
 
   # ── Tulis ext_serv-main/.env ──────────────────────────────────────────────
   # Di installer mode folder ext_serv-main/ tidak ada (tanpa source), tapi file
-  # .env tetap diperlukan — docker-compose memuatnya via env_file untuk
+  # .env tetap diperlukan: docker-compose memuatnya via env_file untuk
   # SWAGGER_USER, UI_USERNAME, JWT_SECRET, dll.
   mkdir -p ext_serv-main
   cat > ext_serv-main/.env <<EXTENV
 # ════════════════════════════════════════════════════════════
-#  ext-serv — Environment Configuration
-#  Di-generate oleh deploy.sh — $(date '+%Y-%m-%d %H:%M:%S')
+#  ext-serv: Environment Configuration
+#  Di-generate oleh deploy.sh: $(date '+%Y-%m-%d %H:%M:%S')
 #
 #  API_SECRET_KEY HARUS SAMA dengan EXT_SERV_API_KEY di .env utama.
 #  Keduanya sudah sinkron karena di-generate bersama oleh deploy.sh.
@@ -4038,7 +4038,7 @@ MAINENV
 PORT=3007
 NODE_ENV=production
 
-# Origins yang diizinkan (CORS) — pisahkan dengan koma
+# Origins yang diizinkan (CORS): pisahkan dengan koma
 ALLOWED_ORIGINS=${APP_URL},http://localhost:${P_APP}
 
 # ─── API Authentication ───────────────────────────────────────
@@ -4101,8 +4101,8 @@ EXTENV
   echo -e "${NC}"
 
   echo -e "  ${G}File yang dibuat:${NC}"
-  echo -e "  • ${C}.env${NC}                 — main app (Next.js + Docker)"
-  echo -e "  • ${C}ext_serv-main/.env${NC}   — ext-serv (email + WhatsApp)"
+  echo -e "  • ${C}.env${NC}: main app (Next.js + Docker)"
+  echo -e "  • ${C}ext_serv-main/.env${NC}: ext-serv (email + WhatsApp)"
   echo ""
   echo -e "  ${DIM}Langkah selanjutnya:${NC}"
   if ! _is_installer_mode; then
@@ -4116,13 +4116,13 @@ fn_start_containers() {
   load_env
   _selaraskan_bind_env
   _geoserver_sync_env
-  echo -e "\n${W}  Start/Restart Containers${NC} — tanpa rebuild image"
+  echo -e "\n${W}  Start/Restart Containers${NC}: tanpa rebuild image"
   echo "  ─────────────────────────────"
   echo -e "  ${DIM}Gunakan menu ini jika container mati (server reboot, docker stop, dsb).${NC}"
-  echo -e "  ${DIM}Image yang sudah ada akan langsung dipakai — tidak ada proses build.${NC}"
+  echo -e "  ${DIM}Image yang sudah ada akan langsung dipakai: tidak ada proses build.${NC}"
   echo ""
-  echo "  1) Dengan Nginx   — jalankan semua service termasuk nginx"
-  echo "  2) Tanpa Nginx    — jalankan semua kecuali nginx (akses via port ${PORT_APP:-3000})"
+  echo "  1) Dengan Nginx: jalankan semua service termasuk nginx"
+  echo "  2) Tanpa Nginx: jalankan semua kecuali nginx (akses via port ${PORT_APP:-3000})"
   echo "  0) Kembali"
   echo ""
   read -rp "  Pilih: " choice
@@ -4152,7 +4152,7 @@ fn_start_containers() {
 
 # ─── Verifikasi .env terhadap template versi ini ─────────────────────────────
 # Acuan key diambil dari heredoc di dalam skrip ini sendiri (MAINENV / EXTENV),
-# BUKAN daftar manual — sehingga otomatis ikut berubah setiap kali template
+# BUKAN daftar manual: sehingga otomatis ikut berubah setiap kali template
 # diperbarui dan tidak bisa basi.
 #
 # PRINSIP AMAN:
@@ -4195,7 +4195,7 @@ _env_tpl_keys() {
 
 # Key OPSIONAL: dipancarkan lewat ekspansi kondisional, mis.
 #   $( [[ -n "${P_HTTP}" ]] && echo "PORT_HTTP=${P_HTTP}" )
-# Dikenal template, tapi wajar tidak ada di .env — jangan dianggap asing.
+# Dikenal template, tapi wajar tidak ada di .env: jangan dianggap asing.
 _env_tpl_optional_keys() {
   # `|| true`: blok tanpa key kondisional (mis. EXTENV) membuat grep keluar 1;
   # dengan `set -o pipefail` itu menjatuhkan seluruh pipeline dan mematikan fungsi.
@@ -4231,7 +4231,7 @@ _env_compare() {
   _VE_BARU=(); _VE_ASING=(); _VE_BEDA=(); _VE_MANUAL=()
 
   local tpl_keys opt_keys file_keys k tval fval
-  # Kunci wajib ditangani terpisah oleh _env_wajib — jangan sampai muncul lagi
+  # Kunci wajib ditangani terpisah oleh _env_wajib: jangan sampai muncul lagi
   # sebagai "beda"/"tak dikenal" lalu ditawari untuk dikomentari.
   local wajib_re; wajib_re="^($(IFS='|'; echo "${_ENV_WAJIB_KEYS[*]}"))\$"
   tpl_keys="$(_env_tpl_keys "$marker" | { grep -vE "$wajib_re" || true; })"
@@ -4274,30 +4274,30 @@ _env_report() {
   echo -e "\n  ${W}${file}${NC}"
 
   if ((${#_VE_BARU[@]})); then
-    echo -e "  ${G}+ Key hilang — akan DITAMBAHKAN otomatis:${NC}"
+    echo -e "  ${G}+ Key hilang: akan DITAMBAHKAN otomatis:${NC}"
     for item in "${_VE_BARU[@]}"; do
       k="${item%%=*}"; echo -e "      ${G}+${NC} $k=$(_env_mask "$k" "${item#*=}")"
     done
     total=$((total+${#_VE_BARU[@]}))
   fi
   if ((${#_VE_BEDA[@]})); then
-    echo -e "  ${C}~ Nilai beda dari default versi ini — DITANYA satu per satu:${NC}"
+    echo -e "  ${C}~ Nilai beda dari default versi ini: DITANYA satu per satu:${NC}"
     for item in "${_VE_BEDA[@]}"; do
       IFS='|' read -r k f t <<< "$item"
       echo -e "      ${C}~${NC} $k :  $(_env_mask "$k" "$f")  ->  $(_env_mask "$k" "$t")"
     done
-    echo -e "      ${DIM}Bisa jadi penyesuaian sengaja — biarkan bila memang disetel manual.${NC}"
+    echo -e "      ${DIM}Bisa jadi penyesuaian sengaja: biarkan bila memang disetel manual.${NC}"
     total=$((total+${#_VE_BEDA[@]}))
   fi
   if ((${#_VE_ASING[@]})); then
-    echo -e "  ${Y}? Tidak dikenal template — DITANYA satu per satu:${NC}"
+    echo -e "  ${Y}? Tidak dikenal template: DITANYA satu per satu:${NC}"
     for k in "${_VE_ASING[@]}"; do echo -e "      ${Y}?${NC} $k"; done
     echo -e "      ${DIM}Template bukan daftar lengkap env aplikasi; sebagian key sah${NC}"
     echo -e "      ${DIM}dibaca kode tanpa pernah di-generate. Jangan komentari bila ragu.${NC}"
     total=$((total+${#_VE_ASING[@]}))
   fi
   if ((${#_VE_MANUAL[@]})); then
-    echo -e "  ${Y}! Key hilang bernilai rahasia — ISI MANUAL:${NC}"
+    echo -e "  ${Y}! Key hilang bernilai rahasia: ISI MANUAL:${NC}"
     for k in "${_VE_MANUAL[@]}"; do echo -e "      ${Y}!${NC} $k"; done
     echo -e "      ${DIM}Tidak diisi otomatis agar rahasia tidak ditebak/ditimpa.${NC}"
   fi
@@ -4356,20 +4356,20 @@ _env_apply() {
 # nilai bawaan yang benar untuk semua: SSRF_TRUSTED_DOMAINS menunjuk server geo
 # internal masing-masing, ARCGIS_PROBE_DOMAINS domain ArcGIS yang boleh diprobe
 # publik, VALIDASI_LAYER_WMS ketat/longgar sesuai alur kerja instansi. Kosong di
-# .env berarti aplikasi diam-diam jatuh ke bawaannya — itu yang mau dicegah.
+# .env berarti aplikasi diam-diam jatuh ke bawaannya: itu yang mau dicegah.
 _ENV_WAJIB_KEYS=(SSRF_TRUSTED_DOMAINS ARCGIS_PROBE_DOMAINS VALIDASI_LAYER_WMS)
 
 _env_wajib_hint() {
   case "$1" in
     SSRF_TRUSTED_DOMAINS)
       echo "Domain server geo instansi yang resolve ke IP INTERNAL/intranet."
-      echo "Host di sini diloloskan SEBELUM cek DNS/IP — pintu keluar ke jaringan"
+      echo "Host di sini diloloskan SEBELUM cek DNS/IP: pintu keluar ke jaringan"
       echo "internal lewat proksi publik, jadi sebutkan sesempit mungkin."
       echo "• Pisahkan dengan koma; nama domain (tanpa http://, path, port)."
       echo "• Server intranet tanpa nama domain: tulis IP-nya (10.15.48.13) atau rentangnya"
-      echo "  (10.15.48.0/24) — hanya jaringan internal 10.x, 172.16–31.x, 192.168.x."
+      echo "  (10.15.48.0/24): hanya jaringan internal 10.x, 172.16–31.x, 192.168.x."
       echo "• Titik di depan = semua subdomain (.geoportal.kota.go.id); tanpa titik = host persis."
-      echo "• Nilai ini MENGGANTI bawaan .big.go.id,.ina-sdi.or.id — sertakan lagi bila masih perlu."
+      echo "• Nilai ini MENGGANTI bawaan .big.go.id,.ina-sdi.or.id: sertakan lagi bila masih perlu."
       echo "• Jangan isi .go.id: siapa pun yang menguasai satu subdomain .go.id bisa masuk."
       echo "Server geo yang resolve ke IP publik tidak perlu dicantumkan."
       echo "Contoh: .big.go.id,.ina-sdi.or.id,geoserver.contohkota.go.id"
@@ -4379,20 +4379,20 @@ _env_wajib_hint() {
       echo "untuk mengecek ketersediaan layanan dan thumbnail-nya."
       echo "• Pisahkan dengan koma; nama domain saja, TANPA titik di depan."
       echo "• Subdomain otomatis ikut (go.id → *.go.id)."
-      echo "• Hanya pembatas tambahan — URL tetap melewati validasi SSRF."
+      echo "• Hanya pembatas tambahan: URL tetap melewati validasi SSRF."
       echo "Contoh: go.id   atau   arcgis.contohkota.go.id,big.go.id"
       ;;
     VALIDASI_LAYER_WMS)
       echo "Validasi layer Sumber Daya Online (WMS/WFS/WCS/WMTS/ArcGIS) saat metadata diajukan."
       echo "• TRUE  = ketat: layer yang tidak ada/ambigu di layanan MEMBLOKIR pengajuan."
-      echo "• FALSE = longgar: hanya peringatan — untuk metadata yang datanya belum terbit."
+      echo "• FALSE = longgar: hanya peringatan; untuk metadata yang datanya belum terbit."
       echo "URL bukan http/https, URL jaringan internal, dan nama layer kosong tetap memblokir."
       echo "Berlaku untuk aplikasi v1.1.36 ke atas."
       ;;
   esac
 }
 
-# IPv4 atau CIDR (prefiks /8–/32) yang seluruhnya berada di jaringan internal RFC-1918 — sama dengan
+# IPv4 atau CIDR (prefiks /8–/32) yang seluruhnya berada di jaringan internal RFC-1918: sama dengan
 # yang dibuka aplikasi (src/lib/validate-url.ts). Alasan penolakan ke stderr.
 _ip_internal_sah() {
   local e="$1" ip pref a b c d2 n mask net bc
@@ -4404,7 +4404,7 @@ _ip_internal_sah() {
     echo "\"$e\" bukan alamat IPv4 / rentang CIDR yang sah (prefiks /8 sampai /32)." >&2; return 1
   fi
   if (( a == 127 || a == 0 || (a == 169 && b == 254) )); then
-    echo "\"$e\" adalah alamat server ini sendiri / khusus jaringan (loopback, link-local) — tidak bisa diizinkan." >&2; return 1
+    echo "\"$e\" adalah alamat server ini sendiri / khusus jaringan (loopback, link-local): tidak bisa diizinkan." >&2; return 1
   fi
   n=$(( (a << 24) | (b << 16) | (c << 8) | d2 ))
   mask=$(( (0xffffffff << (32 - pref)) & 0xffffffff ))
@@ -4417,7 +4417,7 @@ _ip_internal_sah() {
     jm=$(( (0xffffffff << (32 - jp)) & 0xffffffff ))
     if (( pref >= jp && (net & jm) == jn && (bc & jm) == jn )); then return 0; fi
   done
-  echo "\"$e\" bukan jaringan internal (10.x, 172.16–31.x, 192.168.x) — IP publik tidak perlu dicantumkan." >&2
+  echo "\"$e\" bukan jaringan internal (10.x, 172.16–31.x, 192.168.x): IP publik tidak perlu dicantumkan." >&2
   return 1
 }
 
@@ -4435,7 +4435,7 @@ _env_wajib_normalisasi() {
   fi
 
   local re='^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$'
-  # Sufiks yang dipakai bersama banyak pemilik — mempercayainya sama dengan
+  # Sufiks yang dipakai bersama banyak pemilik: mempercayainya sama dengan
   # mempercayai siapa saja (alasan .go.id dibuang dari bawaan aplikasi v1.1.22).
   local publik=" id go.id or.id co.id ac.id sch.id web.id my.id net.id mil.id desa.id biz.id ponpes.id "
   local -a bagian; IFS=',' read -ra bagian <<< "$v"
@@ -4443,12 +4443,12 @@ _env_wajib_normalisasi() {
     d="${d//[[:space:]]/}"; d="${d,,}"
     [[ -z "$d" ]] && continue
     # Aplikasi mencocokkan host === d atau host.endsWith('.' + d); titik di
-    # depan membuat entri ArcGIS tidak pernah cocok — buang saja.
+    # depan membuat entri ArcGIS tidak pernah cocok: buang saja.
     if [[ "$k" == ARCGIS_PROBE_DOMAINS ]]; then d="${d#.}"; inti="$d"; else inti="${d#.}"; fi
     if [[ "$inti" =~ ^[0-9./]+$ ]]; then
       # SSRF_TRUSTED_DOMAINS boleh berisi IPv4/CIDR jaringan internal (aplikasi v1.1.43+); kunci lain tidak.
       if [[ "$k" != SSRF_TRUSTED_DOMAINS ]]; then
-        echo "\"$d\" adalah alamat IP — isi nama domainnya." >&2; return 1
+        echo "\"$d\" adalah alamat IP: isi nama domainnya." >&2; return 1
       fi
       _ip_internal_sah "$inti" || return 1
       [[ ",$hasil," == *",$inti,"* ]] || hasil+="${hasil:+,}$inti"
@@ -4458,17 +4458,17 @@ _env_wajib_normalisasi() {
       echo "\"$d\" bukan nama domain yang sah (tanpa http://, path, port, atau *)." >&2; return 1
     fi
     if [[ "$k" == SSRF_TRUSTED_DOMAINS ]] && { [[ "$publik" == *" $inti "* ]] || [[ "$d" == .* && "$inti" != *.* ]]; }; then
-      echo "\"$d\" terlalu luas — mencakup domain milik pihak lain. Sebutkan domain instansi sendiri." >&2; return 1
+      echo "\"$d\" terlalu luas: mencakup domain milik pihak lain. Sebutkan domain instansi sendiri." >&2; return 1
     fi
     [[ ",$hasil," == *",$d,"* ]] || hasil+="${hasil:+,}$d"
   done
-  [[ -n "$hasil" ]] || { echo "Wajib diisi — tidak boleh kosong." >&2; return 1; }
+  [[ -n "$hasil" ]] || { echo "Wajib diisi: tidak boleh kosong." >&2; return 1; }
   echo "$hasil"
 }
 
 # Tanya satu kunci wajib (beserta hint-nya) sampai isiannya sah; hasil di
 # _KW_NILAI. $2 = nilai sekarang: bila ada, Enter mempertahankannya; bila
-# kosong, operator harus mengetik sendiri — contoh di hint, bukan default
+# kosong, operator harus mengetik sendiri: contoh di hint, bukan default
 # diam-diam. $3 = label asal nilai $2 (mis. "Nilai sekarang", "Nilai dari Excel");
 # kosong = tidak ditampilkan (setup manual).
 # Dipakai bersama oleh wizard setup (menu 9, manual & Excel) dan Verifikasi .env.
@@ -4492,7 +4492,7 @@ _tanya_kunci_wajib() {
 
 # Tanya ketiga kunci wajib untuk satu file .env lalu tulis yang berubah.
 # Nilai sekarang jadi default (Enter = pertahankan) asalkan sah; bila belum
-# ada, operator harus mengetik sendiri — contoh di hint, bukan default diam-diam.
+# ada, operator harus mengetik sendiri: contoh di hint, bukan default diam-diam.
 # Mengisi _VE_WAJIB_UBAH dengan jumlah kunci yang ditulis.
 _env_wajib() {
   local file="$1" ver="$2" k kini ada nilai
@@ -4505,7 +4505,7 @@ _env_wajib() {
   for k in "${_ENV_WAJIB_KEYS[@]}"; do
     kini="$(_env_file_value "$file" "$k")"
     # Baris ganda: kami membaca yang pertama, docker compose memakai yang
-    # terakhir — tulis ulang semuanya supaya keduanya sepakat.
+    # terakhir: tulis ulang semuanya supaya keduanya sepakat.
     ada="$(grep -cE "^${k}=" "$file" || true)"
     _tanya_kunci_wajib "$k" "$kini" "Nilai sekarang"
     nilai="$_KW_NILAI"
@@ -4521,7 +4521,7 @@ _env_wajib() {
 
   local stamp; stamp="$(date '+%Y%m%d-%H%M%S')"
   # Tahap template di menu yang sama bisa sudah membuat backup di detik yang
-  # sama — jangan timpa, backup itu yang memuat .env asli.
+  # sama: jangan timpa, backup itu yang memuat .env asli.
   if [[ ! -e "${file}.bak-${stamp}" ]]; then
     cp "$file" "${file}.bak-${stamp}" && info "Backup: ${file}.bak-${stamp}"
   fi
@@ -4563,7 +4563,7 @@ fn_verify_env() {
   # ── Tahap 1: PREVIEW ──────────────────────────────────────────────────────
   for i in "${!files[@]}"; do
     if [[ ! -f "${files[$i]}" ]]; then
-      echo -e "\n  ${W}${files[$i]}${NC}"; warn "  Tidak ditemukan — lewati."
+      echo -e "\n  ${W}${files[$i]}${NC}"; warn "  Tidak ditemukan: lewati."
       s_baru[$i]=""; s_asing[$i]=""; s_beda[$i]=""; continue
     fi
     _env_compare "${files[$i]}" "${markers[$i]}"
@@ -4576,7 +4576,7 @@ fn_verify_env() {
 
   local diterapkan=0
   if [[ "$any" == "0" ]]; then
-    echo ""; ok "Template: tidak ada yang perlu diubah — .env sudah sesuai versi ${ver}."
+    echo ""; ok "Template: tidak ada yang perlu diubah; .env sudah sesuai versi ${ver}."
   else
     # ── Tahap 2: KONFIRMASI ─────────────────────────────────────────────────
     echo ""
@@ -4595,7 +4595,7 @@ fn_verify_env() {
       done
       diterapkan=1
     else
-      warn "Perubahan template dilewati — lanjut ke kunci wajib."
+      warn "Perubahan template dilewati: lanjut ke kunci wajib."
     fi
   fi
 
@@ -4606,7 +4606,7 @@ fn_verify_env() {
   if [[ -f ".env" ]]; then
     _env_wajib ".env" "$ver"
   else
-    warn ".env tidak ditemukan — kunci wajib dilewati."
+    warn ".env tidak ditemukan: kunci wajib dilewati."
   fi
 
   if (( ! diterapkan && ! _VE_WAJIB_UBAH )); then
@@ -4636,14 +4636,14 @@ fn_verify_env() {
 # Installer dan image diperbarui TERPISAH, jadi jangan pernah berasumsi
 # keduanya seusia. Nama skrip pernah berganti (fix-qa-atasan.ts menjadi
 # reset-qa-verifikasi.ts) dan itu membuat deploy.sh lama gagal pada image baru
-# dengan ERR_MODULE_NOT_FOUND — jejak tumpukan Node yang tidak menjelaskan
+# dengan ERR_MODULE_NOT_FOUND: jejak tumpukan Node yang tidak menjelaskan
 # apa-apa bagi operator. Sekarang image yang ditanya lebih dulu.
 #
 # Mencetak nama skrip pertama yang benar-benar ada; kosong bila tidak satu pun.
 _migrate_script() {
   # -T mematikan alokasi TTY dan "ls -1" memaksa satu nama per baris.
   # Tanpa -T, docker compose run memberi pseudo-TTY sehingga ls memformat
-  # BERKOLOM dan menyisipkan CR — dua-duanya membuat pencocokan satu-baris-utuh
+  # BERKOLOM dan menyisipkan CR: dua-duanya membuat pencocokan satu-baris-utuh
   # di bawah gagal, sehingga skrip yang ADA dilaporkan tidak ada.
   local daftar
   daftar="$(docker compose run --rm -T --entrypoint sh migrate -c 'ls -1 prisma/ 2>/dev/null' 2>/dev/null)" || true
@@ -4658,7 +4658,7 @@ _migrate_script() {
 # Dokumen QA yang tercatat SIGNED tetapi PDF-nya tidak bertanda tangan
 # sungguhan (dan/atau blok "Mengetahui"-nya kosong) dibuang, lalu record-nya
 # dimundurkan ke antrean konfirmasi Atasan Walidata. Skrip TIDAK
-# menandatangani apa pun — dokumen yang benar lahir dari alur normal.
+# menandatangani apa pun: dokumen yang benar lahir dari alur normal.
 fn_fix_qa_atasan() {
   echo -e "
 ${W}  Verifikasi ulang dokumen QA${NC}"
@@ -4666,7 +4666,7 @@ ${W}  Verifikasi ulang dokumen QA${NC}"
   local ver; ver="$(_app_version)"
   echo -e "  ${DIM}Membuang dokumen QA yang tidak bertanda tangan sungguhan, lalu${NC}"
   echo -e "  ${DIM}memundurkan statusnya ke \"menunggu konfirmasi atasan\".${NC}"
-  echo -e "  ${DIM}Isi penilaian TIDAK dihapus — Walidata tidak mengisi ulang form QA.${NC}"
+  echo -e "  ${DIM}Isi penilaian TIDAK dihapus: Walidata tidak mengisi ulang form QA.${NC}"
   echo -e "  ${DIM}Versi terpasang: ${ver}${NC}"
   echo ""
   warn "Data yang sudah terbit TETAP terbit; yang diperbaiki dokumennya."
@@ -4700,7 +4700,7 @@ ${W}  Verifikasi ulang dokumen QA${NC}"
   echo -e "  ${Y}Dokumen QA lama akan DIBUANG dan status verifikasinya dimundurkan.${NC}"
   echo -e "  ${DIM}Salinan disimpan otomatis di MinIO (.sebelum-verifikasi-ulang.pdf).${NC}"
   read -rp "  Ketik MUNDURKAN untuk melanjutkan: " _fq
-  [[ "$_fq" == "MUNDURKAN" ]] || { warn "Dibatalkan — tidak ada dokumen yang diubah."; return; }
+  [[ "$_fq" == "MUNDURKAN" ]] || { warn "Dibatalkan: tidak ada dokumen yang diubah."; return; }
 
   # ── Tahap 3: TERAPKAN ─────────────────────────────────────
   echo -e "
@@ -4729,7 +4729,7 @@ ${W}  Pra-render thumbnail katalog${NC}"
   echo "  ---------------------------------------------"
   echo -e "  ${DIM}Mengisi simpanan thumbnail lebih dulu supaya tidak ada pengunjung${NC}"
   echo -e "  ${DIM}yang menunggu render pertama (bisa puluhan detik untuk layer berat).${NC}"
-  echo -e "  ${DIM}Yang sudah tersimpan dilewati — aman dijalankan berulang.${NC}"
+  echo -e "  ${DIM}Yang sudah tersimpan dilewati: aman dijalankan berulang.${NC}"
   echo ""
   warn "Menghubungi server geospasial instansi sumber untuk tiap layer."
   echo -e "  ${DIM}Konkurensi dibatasi 3 agar tidak terlihat seperti serangan.${NC}"
@@ -4881,7 +4881,7 @@ fi
 
 # Cek Docker daemon berjalan
 if ! docker info &>/dev/null; then
-  warn "Docker daemon tidak berjalan — mencoba start..."
+  warn "Docker daemon tidak berjalan: mencoba start..."
   sudo systemctl start docker 2>/dev/null || sudo service docker start 2>/dev/null || true
   sleep 2
   if ! docker info &>/dev/null; then
@@ -4901,7 +4901,7 @@ fi
 
 # Auto-run generate .env jika belum ada
 if [[ ! -f ".env" ]]; then
-  echo -e "\n${Y}⚠  File .env belum ditemukan — menjalankan setup awal...${NC}\n"
+  echo -e "\n${Y}⚠  File .env belum ditemukan: menjalankan setup awal...${NC}\n"
   fn_generate_env
 fi
 

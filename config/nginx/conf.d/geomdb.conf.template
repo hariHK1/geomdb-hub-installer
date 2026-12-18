@@ -1,10 +1,10 @@
-# ─── Upstream — container Next.js ────────────────────────────────────────────
+# ─── Upstream: container Next.js ────────────────────────────────────────────
 upstream nextjs {
     server app:${PORT_APP};
     keepalive 16;
 }
 
-# ─── HTTP — redirect ke HTTPS + Let's Encrypt challenge ───────────────────────
+# ─── HTTP: redirect ke HTTPS + Let's Encrypt challenge ───────────────────────
 server {
     listen 80 default_server;
     server_name _;

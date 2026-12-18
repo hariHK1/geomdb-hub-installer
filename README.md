@@ -2,7 +2,7 @@
 
 Aplikasi web manajemen metadata geospasial berbasis standar **SNI ISO 19115-3 / ISO 19139**. Mendukung input metadata, alur review/penerbitan, QC/QE/QA dengan tanda tangan digital, integrasi layanan GeoServer/ArcGIS, dan katalog publik OGC CSW.
 
-> **Branch `v1.2.x` — jalur pengembangan 1.2.x, belum untuk produksi.** Instansi memakai branch
+> **Branch `v1.2.x`, jalur pengembangan 1.2.x, belum untuk produksi.** Instansi memakai branch
 > `main` (1.1.x). Daftar versi di `deploy.sh` branch ini hanya menampilkan rilis 1.2.x, dan mode
 > registry meminta tag SHA build 1.2.x (`GEOMDB_IMAGE_TAG`) karena tag `latest` juga dipakai build
 > 1.1.x. Jangan memasang aplikasi 1.1.x di atas database yang sudah 1.2.x: migrate 1.1.x akan
@@ -10,7 +10,7 @@ Aplikasi web manajemen metadata geospasial berbasis standar **SNI ISO 19115-3 / 
 
 ---
 
-Dokumen terkait: [THUMBNAIL.md](THUMBNAIL.md) — empat lapis jalur thumbnail dan
+Dokumen terkait: [THUMBNAIL.md](THUMBNAIL.md); empat lapis jalur thumbnail dan
 mengapa sebagian tipe layanan tidak akan pernah punya pratinjau.
 
 ## Alur Proses Bisnis
@@ -36,9 +36,9 @@ Pengelola teknis seluruh sistem. Biasanya diisi oleh tim IT.
 
 **Rule:**
 
-- Tidak memiliki batasan akses — dapat membaca dan memodifikasi seluruh data di sistem
+- Tidak memiliki batasan akses: dapat membaca dan memodifikasi seluruh data di sistem
 - Perubahan konfigurasi sensitif (secret, kunci PKI, SMTP password) hanya bisa dilakukan oleh ADMIN
-- ADMIN tidak otomatis bisa mereview/mempublish metadata — itu domain WALIDATA; namun secara teknis ADMIN dapat mengubah status record langsung
+- ADMIN tidak otomatis bisa mereview/mempublish metadata: itu domain WALIDATA; namun secara teknis ADMIN dapat mengubah status record langsung
 
 ---
 
@@ -50,7 +50,7 @@ Penanggung jawab data dan kualitas metadata. Merepresentasikan unit walidata yan
 
 - Mendaftarkan referensi organisasi produser data (via bulk import CSV/Excel atau satu per satu); setiap referensi dapat diberi **alias/akronim** yang ditampilkan di card katalog metadata
 - Mendaftarkan server geospasial (GeoServer, ArcGIS, CSW) yang dapat digunakan Produsen sebagai sumber import
-- Membuat, mengelola, dan **mengimpor massal pengguna dari Excel (.xlsx)** dengan preview validasi per baris — Produsen, Pemeriksa, dan Atasan Pemeriksa dari berbagai instansi
+- Membuat, mengelola, dan **mengimpor massal pengguna dari Excel (.xlsx)** dengan preview validasi per baris: Produsen, Pemeriksa, dan Atasan Pemeriksa dari berbagai instansi
 - Mengisi formulir **Quality Assurance (QA)** setelah metadata lolos QC/QE
 - Me-review dan memutuskan hasil QA: menyetujui (PUBLISHED) atau menolak (REJECTED) disertai catatan
 - Toggle visibilitas metadata yang sudah PUBLISHED menjadi PRIVATE (sementara) dan sebaliknya
@@ -60,10 +60,10 @@ Penanggung jawab data dan kualitas metadata. Merepresentasikan unit walidata yan
 
 **Rule:**
 
-- Dapat mengelola metadata dari instansi manapun — WALIDATA bersifat lintas organisasi
+- Dapat mengelola metadata dari instansi manapun: WALIDATA bersifat lintas organisasi
 - Keputusan review (DISETUJUI/DITOLAK) dicatat permanen beserta catatan dan timestamp (tidak bisa dihapus)
 - Notifikasi otomatis dikirim ke Produsen setiap kali keputusan review dibuat
-- WALIDATA hanya dapat mengelola akun PRODUSEN, PEMERIKSA, dan ATASAN_PEMERIKSA — tidak bisa membuat/mengedit ADMIN atau ATASAN_WALIDATA
+- WALIDATA hanya dapat mengelola akun PRODUSEN, PEMERIKSA, dan ATASAN_PEMERIKSA: tidak bisa membuat/mengedit ADMIN atau ATASAN_WALIDATA
 
 ---
 
@@ -74,13 +74,13 @@ Pejabat yang bertindak sebagai atasan seluruh Walidata, bersifat lintas-organisa
 **Tugas & fungsi:**
 
 - Menerima notifikasi email konfirmasi QA dari semua Walidata aktif di seluruh sistem secara otomatis
-- Mengakses **Dashboard Antrian QA** (`/atasan-walidata`) — daftar dokumen QA yang menunggu konfirmasi beserta pratinjau detail metadata (abstrak, topik, bbox, batasan)
+- Mengakses **Dashboard Antrian QA** (`/atasan-walidata`): daftar dokumen QA yang menunggu konfirmasi beserta pratinjau detail metadata (abstrak, topik, bbox, batasan)
 - Membuka PDF dokumen QA langsung dari dashboard tanpa perlu token terpisah
 - Mengonfirmasi atau menolak dokumen QA via link email (satu klik) atau via tombol di dashboard
 
 **Rule:**
 
-- Hanya boleh ada **satu akun ATASAN_WALIDATA aktif** di seluruh sistem — akun kedua diblokir
+- Hanya boleh ada **satu akun ATASAN_WALIDATA aktif** di seluruh sistem: akun kedua diblokir
 - Hanya ADMIN yang bisa membuat akun ATASAN_WALIDATA (tidak bisa dibuat via WALIDATA maupun import massal)
 - Tidak dapat membuat atau mengubah metadata
 - Penolakan oleh ATASAN_WALIDATA mengembalikan metadata ke status REJECTED
@@ -89,19 +89,19 @@ Pejabat yang bertindak sebagai atasan seluruh Walidata, bersifat lintas-organisa
 
 #### ATASAN_PEMERIKSA
 
-Pejabat yang bertindak sebagai atasan seluruh Pemeriksa dalam satu organisasi. **Wajib ada satu akun ATASAN_PEMERIKSA aktif per organisasi** — jika tidak ada, submit QC/QE oleh Pemeriksa diblokir dengan pesan error hingga akun didaftarkan oleh Admin/Walidata.
+Pejabat yang bertindak sebagai atasan seluruh Pemeriksa dalam satu organisasi. **Wajib ada satu akun ATASAN_PEMERIKSA aktif per organisasi**: jika tidak ada, submit QC/QE oleh Pemeriksa diblokir dengan pesan error hingga akun didaftarkan oleh Admin/Walidata.
 
 **Tugas & fungsi:**
 
 - Menerima notifikasi email konfirmasi QC/QE dari semua Pemeriksa di organisasinya secara otomatis
-- Mengakses **Dashboard Antrian Pemeriksaan** (`/atasan-pemeriksa`) — daftar QC/QE yang menunggu konfirmasi beserta pratinjau detail metadata (abstrak, topik, bbox, batasan)
+- Mengakses **Dashboard Antrian Pemeriksaan** (`/atasan-pemeriksa`): daftar QC/QE yang menunggu konfirmasi beserta pratinjau detail metadata (abstrak, topik, bbox, batasan)
 - Membuka PDF dokumen QC/QE langsung dari dashboard tanpa perlu token terpisah
 - Mengonfirmasi atau menolak QC/QE via link email atau via dashboard
 
 **Rule:**
 
-- Hanya boleh ada **satu akun ATASAN_PEMERIKSA aktif per organisasi** — akun kedua akan diblokir saat aktivasi
-- Semua notifikasi QC/QE dikirim ke akun ATASAN_PEMERIKSA di organisasi yang sama — tidak ada fallback manual per-Pemeriksa
+- Hanya boleh ada **satu akun ATASAN_PEMERIKSA aktif per organisasi**: akun kedua akan diblokir saat aktivasi
+- Semua notifikasi QC/QE dikirim ke akun ATASAN_PEMERIKSA di organisasi yang sama: tidak ada fallback manual per-Pemeriksa
 - Jika akun ATASAN_PEMERIKSA dinonaktifkan, Pemeriksa di org tersebut tidak dapat mengajukan QC/QE sampai akun ATASAN_PEMERIKSA baru didaftarkan
 - Tidak dapat membuat atau mengubah metadata
 
@@ -114,12 +114,12 @@ Petugas kualitas data yang bertugas melakukan pemeriksaan QC/QE terhadap metadat
 **Tugas & fungsi:**
 
 - Melihat metadata dari organisasi sendiri yang sedang dalam tahap pemeriksaan (`QCQE_PROCESS`)
-- Melihat dokumen **SPD/KAK/Pedoman** yang dilampirkan Produsen saat submit — tampil sebagai panel hijau di atas pilihan metode pemeriksaan, dapat dibuka langsung di browser
+- Melihat dokumen **SPD/KAK/Pedoman** yang dilampirkan Produsen saat submit: tampil sebagai panel hijau di atas pilihan metode pemeriksaan, dapat dibuka langsung di browser
 - Memilih satu dari tiga metode pemeriksaan per metadata:
-  - **A. Isi Form QC/QE Sistem** — isi formulir **Quality Control (QC)** dan/atau **Quality Evaluation (QE)** secara terstruktur, simpan draft, lalu ajukan ke atasan eselon II; setelah atasan mengkonfirmasi via link email, metadata masuk status REVIEW
-  - **B. Upload Dokumen QC/QE (PDF)** — unggah dokumen yang sudah dibuat di luar sistem; dapat memilih QC saja, QE saja, atau QC dan QE sekaligus; metadata langsung masuk REVIEW **tanpa** konfirmasi atasan; dapat pula melampirkan SPD/KAK/Pedoman sebagai referensi tambahan (opsional)
-  - **C. Lewati QC/QE/QA** — metadata langsung masuk REVIEW tanpa pemeriksaan; dokumen yang diterbitkan akan menampilkan badge *"Belum QC/QE/QA"*
-- **Review Revisi** — saat Produsen mengirimkan ulang metadata yang sudah pernah dipublish (alur revisi), metadata masuk status `REVISI`; Pemeriksa melihat **diff perubahan** (perbandingan snapshot versi published vs versi terkini) lalu memutuskan:
+  - **A. Isi Form QC/QE Sistem**: isi formulir **Quality Control (QC)** dan/atau **Quality Evaluation (QE)** secara terstruktur, simpan draft, lalu ajukan ke atasan eselon II; setelah atasan mengkonfirmasi via link email, metadata masuk status REVIEW
+  - **B. Upload Dokumen QC/QE (PDF)**: unggah dokumen yang sudah dibuat di luar sistem; dapat memilih QC saja, QE saja, atau QC dan QE sekaligus; metadata langsung masuk REVIEW **tanpa** konfirmasi atasan; dapat pula melampirkan SPD/KAK/Pedoman sebagai referensi tambahan (opsional)
+  - **C. Lewati QC/QE/QA**: metadata langsung masuk REVIEW tanpa pemeriksaan; dokumen yang diterbitkan akan menampilkan badge *"Belum QC/QE/QA"*
+- **Review Revisi**: saat Produsen mengirimkan ulang metadata yang sudah pernah dipublish (alur revisi), metadata masuk status `REVISI`; Pemeriksa melihat **diff perubahan** (perbandingan snapshot versi published vs versi terkini) lalu memutuskan:
   - **Setujui** → metadata masuk `REVIEW (isRevisi)` untuk persetujuan akhir Walidata
   - **Tolak** (wajib disertai catatan) → metadata kembali ke `DRAFT (isRevisi)` agar Produsen perbaiki
 
@@ -128,8 +128,8 @@ Petugas kualitas data yang bertugas melakukan pemeriksaan QC/QE terhadap metadat
 - Hanya dapat melihat dan mengisi QC/QE untuk metadata dari **organisasi sendiri**; lintas-org jika `allowLintasOrgReviewer` diaktifkan Walidata
 - Tidak dapat membuat metadata baru atau mengubah isi metadata
 - Metode A memerlukan konfirmasi atasan eselon II; metode B dan C tidak memerlukan konfirmasi atasan
-- Tolak revisi **wajib** menyertakan catatan — sistem memblokir tanpa catatan
-- Tidak dapat menyetujui/menolak hasil QA sendiri — itu domain WALIDATA
+- Tolak revisi **wajib** menyertakan catatan: sistem memblokir tanpa catatan
+- Tidak dapat menyetujui/menolak hasil QA sendiri: itu domain WALIDATA
 
 ---
 
@@ -142,15 +142,15 @@ Pegawai instansi yang bertugas membuat dan mendaftarkan metadata geospasial.
 - Membuat metadata baru secara manual atau via import dari layanan geospasial (GeoServer, ArcGIS, CSW); daftar layer ditampilkan sebagai card grid dengan thumbnail
 - Melengkapi isian metadata: judul, abstrak, kata kunci, bounding box, CRS, kontak, distribusi, silsilah, dll.
 - Upload thumbnail dan file distribusi
-- Mengajukan metadata ke proses pemeriksaan QC/QE — saat submit muncul dialog konfirmasi dengan opsi melampirkan dokumen **SPD/KAK/Pedoman** (PDF, opsional) sebagai referensi bagi Pemeriksa
-- **Revisi metadata yang sudah PUBLISHED** — jika Walidata membuka jalur revisi, Produsen dapat mengedit metadata berstatus `DRAFT (isRevisi)` lalu submit; metadata masuk `REVISI` (tanpa QC/QE ulang) untuk diperiksa Pemeriksa dan kemudian disetujui Walidata
+- Mengajukan metadata ke proses pemeriksaan QC/QE: saat submit muncul dialog konfirmasi dengan opsi melampirkan dokumen **SPD/KAK/Pedoman** (PDF, opsional) sebagai referensi bagi Pemeriksa
+- **Revisi metadata yang sudah PUBLISHED**: jika Walidata membuka jalur revisi, Produsen dapat mengedit metadata berstatus `DRAFT (isRevisi)` lalu submit; metadata masuk `REVISI` (tanpa QC/QE ulang) untuk diperiksa Pemeriksa dan kemudian disetujui Walidata
 - Melihat riwayat review dan catatan penolakan dari Walidata
 - Mengekspor metadata ke format ISO 19139 XML
 
 **Rule:**
 
-- Dapat melihat dan mengedit metadata dari **organisasi sendiri** — tidak bisa melihat metadata instansi lain
-- Tidak dapat mengisi formulir QC/QE — itu domain PEMERIKSA
+- Dapat melihat dan mengedit metadata dari **organisasi sendiri**: tidak bisa melihat metadata instansi lain
+- Tidak dapat mengisi formulir QC/QE: itu domain PEMERIKSA
 - Tidak bisa mempublish sendiri; harus melalui proses pemeriksaan (PEMERIKSA) dan review (WALIDATA)
 - Metadata yang ditolak (REJECTED) dapat diedit ulang dan diajukan kembali (beserta dokumen SPD baru jika diperlukan)
 - Metadata revisi yang ditolak Pemeriksa kembali ke `DRAFT (isRevisi)` dan dapat diperbaiki lalu submit ulang
@@ -161,34 +161,34 @@ Pegawai instansi yang bertugas membuat dan mendaftarkan metadata geospasial.
 
 | Fitur                                  | ADMIN | WALIDATA | ATASAN_WALIDATA | ATASAN_PEMERIKSA | PEMERIKSA | PRODUSEN |
 | -------------------------------------- | :---: | :------: | :-------------: | :--------------: | :-------: | :------: |
-| Buat metadata                          |   ✓   |    —     |        —        |        —         |     —     |    ✓     |
-| Edit metadata                          |   ✓   |    —     |        —        |        —         |     —     |    ✓\*   |
-| Lihat metadata semua org               |   ✓   |    ✓     |        —        |        —         |     —     |    —     |
-| Ajukan ke pemeriksaan QC/QE            |   ✓   |    —     |        —        |        —         |     —     |    ✓     |
-| Lampirkan SPD/KAK/Pedoman saat submit  |   —   |    —     |        —        |        —         |     —     |    ✓     |
-| Lihat dokumen SPD/KAK/Pedoman          |   ✓   |    ✓     |        —        |        —         |     ✓     |    ✓\*\* |
-| Isi formulir QC/QE                     |   —   |    —     |        —        |        —         |     ✓     |    —     |
-| Dashboard Antrian QC/QE                |   —   |    —     |        —        |        ✓         |     —     |    —     |
-| Konfirmasi QC/QE (via email/dashboard) |   —   |    —     |        —        |        ✓         |     —     |    —     |
-| Lihat PDF QC/QE (org sendiri)          |   ✓   |    ✓     |        —        |        ✓         |     ✓     |    ✓\*\* |
-| Submit revisi metadata PUBLISHED       |   —   |    —     |        —        |        —         |     —     |    ✓     |
-| Review revisi (REVISI → REVIEW/DRAFT)  |   ✓   |    —     |        —        |        —         |     ✓     |    —     |
-| Isi formulir QA                        |   ✓   |    ✓     |        —        |        —         |     —     |    —     |
-| Dashboard Antrian QA                   |   —   |    —     |        ✓        |        —         |     —     |    —     |
-| Konfirmasi QA (via email/dashboard)    |   —   |    —     |        ✓        |        —         |     —     |    —     |
-| TTE otomatis saat atasan konfirmasi    |   —   |   sistem |      sistem     |      sistem      |   sistem  |    —     |
-| Toggle PUBLISHED ↔ PRIVATE             |   ✓   |    ✓     |        —        |        —         |     —     |    —     |
-| Kelola referensi organisasi + alias    |   ✓   |    ✓     |        —        |        —         |     —     |    —     |
-| Kelola pengguna                        |   ✓   |  ✓\*\*\* |        —        |        —         |     —     |    —     |
-| Import pengguna massal Excel           |   ✓   | ✓\*\*\*\*|        —        |        —         |     —     |    —     |
-| Konfigurasi sistem                     |   ✓   |    —     |        —        |        —         |     —     |    —     |
-| Dashboard analitik                     |   ✓   |    ✓     |        —        |        —         |     —     |    —     |
-| Log aktivitas                          |   ✓   |    ✓     |        —        |        —         |     —     |    —     |
+| Buat metadata                          |   ✓   |    -     |        -        |        -         |     -     |    ✓     |
+| Edit metadata                          |   ✓   |    -     |        -        |        -         |     -     |    ✓\*   |
+| Lihat metadata semua org               |   ✓   |    ✓     |        -        |        -         |     -     |    -     |
+| Ajukan ke pemeriksaan QC/QE            |   ✓   |    -     |        -        |        -         |     -     |    ✓     |
+| Lampirkan SPD/KAK/Pedoman saat submit  |   -   |    -     |        -        |        -         |     -     |    ✓     |
+| Lihat dokumen SPD/KAK/Pedoman          |   ✓   |    ✓     |        -        |        -         |     ✓     |    ✓\*\* |
+| Isi formulir QC/QE                     |   -   |    -     |        -        |        -         |     ✓     |    -     |
+| Dashboard Antrian QC/QE                |   -   |    -     |        -        |        ✓         |     -     |    -     |
+| Konfirmasi QC/QE (via email/dashboard) |   -   |    -     |        -        |        ✓         |     -     |    -     |
+| Lihat PDF QC/QE (org sendiri)          |   ✓   |    ✓     |        -        |        ✓         |     ✓     |    ✓\*\* |
+| Submit revisi metadata PUBLISHED       |   -   |    -     |        -        |        -         |     -     |    ✓     |
+| Review revisi (REVISI → REVIEW/DRAFT)  |   ✓   |    -     |        -        |        -         |     ✓     |    -     |
+| Isi formulir QA                        |   ✓   |    ✓     |        -        |        -         |     -     |    -     |
+| Dashboard Antrian QA                   |   -   |    -     |        ✓        |        -         |     -     |    -     |
+| Konfirmasi QA (via email/dashboard)    |   -   |    -     |        ✓        |        -         |     -     |    -     |
+| TTE otomatis saat atasan konfirmasi    |   -   |   sistem |      sistem     |      sistem      |   sistem  |    -     |
+| Toggle PUBLISHED ↔ PRIVATE             |   ✓   |    ✓     |        -        |        -         |     -     |    -     |
+| Kelola referensi organisasi + alias    |   ✓   |    ✓     |        -        |        -         |     -     |    -     |
+| Kelola pengguna                        |   ✓   |  ✓\*\*\* |        -        |        -         |     -     |    -     |
+| Import pengguna massal Excel           |   ✓   | ✓\*\*\*\*|        -        |        -         |     -     |    -     |
+| Konfigurasi sistem                     |   ✓   |    -     |        -        |        -         |     -     |    -     |
+| Dashboard analitik                     |   ✓   |    ✓     |        -        |        -         |     -     |    -     |
+| Log aktivitas                          |   ✓   |    ✓     |        -        |        -         |     -     |    -     |
 
 > \* PRODUSEN hanya bisa edit metadata dari organisasi sendiri.
 > \*\* PRODUSEN hanya dapat melihat dokumen SPD yang mereka sendiri unggah; PDF QC/QE hanya miliknya.
-> \*\*\* WALIDATA hanya dapat mengelola akun PRODUSEN, PEMERIKSA, dan ATASAN_PEMERIKSA — tidak bisa membuat/mengedit ADMIN atau ATASAN_WALIDATA.
-> \*\*\*\* WALIDATA hanya dapat mengimpor PRODUSEN, PEMERIKSA, dan ATASAN_PEMERIKSA via Excel; WALIDATA dan ATASAN_WALIDATA tidak bisa diimpor massal — hanya dibuat satu per satu oleh ADMIN.
+> \*\*\* WALIDATA hanya dapat mengelola akun PRODUSEN, PEMERIKSA, dan ATASAN_PEMERIKSA: tidak bisa membuat/mengedit ADMIN atau ATASAN_WALIDATA.
+> \*\*\*\* WALIDATA hanya dapat mengimpor PRODUSEN, PEMERIKSA, dan ATASAN_PEMERIKSA via Excel; WALIDATA dan ATASAN_WALIDATA tidak bisa diimpor massal: hanya dibuat satu per satu oleh ADMIN.
 
 ---
 
@@ -199,7 +199,7 @@ flowchart TD
     W([Walidata])
     W --> A["Tambah Referensi Organisasi<br/>Menu: Pengaturan Org.<br/>Bisa bulk import Excel / CSV<br/>Opsional: tambah alias / akronim"]
     W --> B["Daftarkan Server Geospasial<br/>Menu: Server Geospasial<br/>GeoServer · ArcGIS · CSW"]
-    W --> C["Buat Akun Produsen & Pemeriksa<br/>Menu: Pengguna → Tambah Pengguna<br/>Pilihkan organisasi — bisa lintas org"]
+    W --> C["Buat Akun Produsen & Pemeriksa<br/>Menu: Pengguna → Tambah Pengguna<br/>Pilihkan organisasi: bisa lintas org"]
     A & B & C --> D([Produsen & Pemeriksa siap login])
 ```
 
@@ -241,7 +241,7 @@ flowchart TD
 
 ---
 
-### Alur Pembuatan Metadata (Produsen — detail import)
+### Alur Pembuatan Metadata (Produsen: detail import)
 
 ```mermaid
 flowchart TD
@@ -314,7 +314,7 @@ flowchart LR
 
 ---
 
-### Status Metadata — Siklus Hidup
+### Status Metadata: Siklus Hidup
 
 ```mermaid
 stateDiagram-v2
@@ -341,9 +341,9 @@ stateDiagram-v2
 | Status         | Keterangan                                                         | Siapa yang dapat mengubah              |
 | -------------- | ------------------------------------------------------------------ | -------------------------------------- |
 | `DRAFT`        | Baru dibuat / ditolak / dibuka untuk revisi, sedang dilengkapi     | Produsen (dapat lampirkan SPD saat submit) |
-| `QCQE_PROCESS` | Dalam proses pemeriksaan QC/QE oleh Pemeriksa; SPD dari Produsen dapat dilihat Pemeriksa | — (otomatis saat submit) |
-| `REVISI`       | Metadata revisi (isRevisi=true) sedang diperiksa Pemeriksa — tanpa QC/QE ulang; tampil diff vs versi published | Pemeriksa (setujui → REVIEW / tolak → DRAFT) |
-| `REVIEW`       | Pemeriksaan selesai, menunggu tinjauan Walidata                    | — (otomatis: via konfirmasi atasan, upload PDF, atau lewati; atau dari Pemeriksa untuk revisi) |
+| `QCQE_PROCESS` | Dalam proses pemeriksaan QC/QE oleh Pemeriksa; SPD dari Produsen dapat dilihat Pemeriksa | - (otomatis saat submit) |
+| `REVISI`       | Metadata revisi (isRevisi=true) sedang diperiksa Pemeriksa: tanpa QC/QE ulang; tampil diff vs versi published | Pemeriksa (setujui → REVIEW / tolak → DRAFT) |
+| `REVIEW`       | Pemeriksaan selesai, menunggu tinjauan Walidata                    | - (otomatis: via konfirmasi atasan, upload PDF, atau lewati; atau dari Pemeriksa untuk revisi) |
 | `PUBLISHED`    | Disetujui Walidata & QA ditandatangani, tersedia di katalog publik | Walidata (publish/private/buka revisi) |
 | `PRIVATE`      | Sementara disembunyikan dari katalog publik                        | Walidata                               |
 | `REJECTED`     | Ditolak Walidata, dapat diajukan ulang                             | Produsen (edit → submit ulang)         |
@@ -352,7 +352,7 @@ stateDiagram-v2
 
 ### Atasan Pemeriksa
 
-Email konfirmasi QC/QE selalu dikirim ke akun **ATASAN_PEMERIKSA** aktif di organisasi yang sama dengan Pemeriksa. Tidak ada fallback lain — jika tidak ada akun ATASAN_PEMERIKSA aktif di org tersebut, submit QC/QE diblokir sampai akun didaftarkan.
+Email konfirmasi QC/QE selalu dikirim ke akun **ATASAN_PEMERIKSA** aktif di organisasi yang sama dengan Pemeriksa. Tidak ada fallback lain: jika tidak ada akun ATASAN_PEMERIKSA aktif di org tersebut, submit QC/QE diblokir sampai akun didaftarkan.
 
 ---
 
@@ -363,18 +363,18 @@ Walidata dapat memilih dua mode alur konfirmasi atasan di **Pengaturan Org. → 
 | Mode | Deskripsi |
 | ---- | --------- |
 | **Mode Ketat (STRICT)** | Konfirmasi atasan **wajib** sebelum proses lanjut. MetadataRecord tidak berubah status sampai atasan mengklik link konfirmasi di email. Memerlukan email aktif. |
-| **Mode Paralel (PARALEL)** | Konfirmasi atasan berjalan **bersamaan** — tidak memblokir proses. MetadataRecord langsung dipublish saat Walidata submit QA; TTE bisa dilakukan sambil menunggu konfirmasi atasan. Cocok jika email belum dikonfigurasi. |
+| **Mode Paralel (PARALEL)** | Konfirmasi atasan berjalan **bersamaan**: tidak memblokir proses. MetadataRecord langsung dipublish saat Walidata submit QA; TTE bisa dilakukan sambil menunggu konfirmasi atasan. Cocok jika email belum dikonfigurasi. |
 
 > **Default:** STRICT. Ubah ke PARALEL jika ingin alur yang lebih cepat atau jika email belum siap.
 
-### Status Dokumen QC/QE/QA — Siklus Hidup
+### Status Dokumen QC/QE/QA: Siklus Hidup
 
 ```mermaid
 stateDiagram-v2
     [*] --> DRAFT : Pemeriksa / Walidata isi formulir
 
-    DRAFT --> PENDING_ATASAN : Mode STRICT — Ajukan ke Atasan</br>(kirim email konfirmasi, memblokir)
-    DRAFT --> PENDING_APPROVAL : Mode PARALEL — Ajukan ke Atasan</br>(email informasional, tidak memblokir)
+    DRAFT --> PENDING_ATASAN : Mode STRICT; Ajukan ke Atasan</br>(kirim email konfirmasi, memblokir)
+    DRAFT --> PENDING_APPROVAL : Mode PARALEL; Ajukan ke Atasan</br>(email informasional, tidak memblokir)
     PENDING_ATASAN --> PENDING_APPROVAL : Atasan klik konfirmasi</br>di link email
     PENDING_APPROVAL --> DRAFT : Walidata tolak
     PENDING_APPROVAL --> SIGNED : Walidata setujui &</br>Tanda Tangan Elektronik
@@ -385,8 +385,8 @@ stateDiagram-v2
 | Status             | Keterangan                                                                      |
 | ------------------ | ------------------------------------------------------------------------------- |
 | `DRAFT`            | Baru diisi / dikembalikan setelah ditolak                                       |
-| `PENDING_ATASAN`   | (Mode STRICT) Menunggu konfirmasi atasan eselon II via link email — memblokir TTE |
-| `PENDING_APPROVAL` | Atasan sudah konfirmasi (STRICT) **atau** langsung masuk (PARALEL) — siap TTE  |
+| `PENDING_ATASAN`   | (Mode STRICT) Menunggu konfirmasi atasan eselon II via link email: memblokir TTE |
+| `PENDING_APPROVAL` | Atasan sudah konfirmasi (STRICT) **atau** langsung masuk (PARALEL): siap TTE  |
 | `SIGNED`           | Ditandatangani secara elektronik, final                                         |
 
 Jika email konfirmasi tidak diterima atasan, Walidata/Pemeriksa dapat mengirim ulang via tombol **Kirim Ulang** di halaman detail metadata (selama status masih `PENDING_ATASAN` atau `PENDING_APPROVAL` tanpa konfirmasi).
@@ -397,9 +397,9 @@ Jika email konfirmasi tidak diterima atasan, Walidata/Pemeriksa dapat mengirim u
 
 Setiap perubahan status memicu notifikasi:
 
-- **In-app** — ikon notifikasi di topbar, real-time polling
-- **Email** — via SMTP (konfigurasi per organisasi)
-- **WhatsApp** — via whatsapp-web.js (opsional, aktifkan di pengaturan organisasi)
+- **In-app**: ikon notifikasi di topbar, real-time polling
+- **Email**: via SMTP (konfigurasi per organisasi)
+- **WhatsApp**: via whatsapp-web.js (opsional, aktifkan di pengaturan organisasi)
 
 | Peristiwa                             | Penerima                              |
 | ------------------------------------- | ------------------------------------- |
@@ -425,10 +425,10 @@ Setiap perubahan status memicu notifikasi:
 | React                    | 19     |                                                 |
 | TypeScript               | 5      | Strict mode                                     |
 | Tailwind CSS             | 4      |                                                 |
-| Radix UI                 | —      | Komponen aksesibel (dialog, select, tabs, dll.) |
+| Radix UI                 | -      | Komponen aksesibel (dialog, select, tabs, dll.) |
 | Framer Motion            | 12     | Animasi UI                                      |
 | MapLibre GL / OpenLayers | 5 / 10 | Peta & bounding box picker                      |
-| React Hook Form + Zod    | —      | Form & validasi                                 |
+| React Hook Form + Zod    | -      | Form & validasi                                 |
 | @react-pdf/renderer      | 4      | Generate PDF laporan QC/QE                      |
 | Recharts                 | 3.8    | Chart & grafik dashboard analitik               |
 
@@ -444,23 +444,23 @@ Setiap perubahan status memicu notifikasi:
 | pycsw                | 2.6.1    | OGC CSW 2.0.2 catalogue server               |
 | jose                 | 6        | JWE session token (AES-256-GCM)              |
 | Saxon-JS             | 2        | XSLT transform (ekspor ISO XML)              |
-| pdf-lib + node-forge | —        | Manipulasi & signing PDF                     |
+| pdf-lib + node-forge | -        | Manipulasi & signing PDF                     |
 
 ### Keamanan
 
 | Mekanisme              | Keterangan                                                                    |
 | ---------------------- | ----------------------------------------------------------------------------- |
 | JWE session            | AES-256-GCM, maks 7 hari (idle timeout 1 hari), di-blacklist saat logout/ganti password/ganti email; blacklist TTL 7 hari |
-| Field-level encryption | Email dan telepon disimpan AES-256-GCM di DB; `ENCRYPTION_KEY` wajib 64-char hex (fail-closed — non-hex throw); migration-safe via `decryptOptional()` |
-| Email lookup           | HMAC-SHA256 deterministik (`emailHash`) — bukan plaintext                     |
-| CSRF protection        | Origin header check (primer) + Referer fallback (sekunder) untuk semua mutating request; fail-closed — request tanpa origin/referer yang dikenal langsung ditolak |
-| PoW Captcha            | Proof-of-Work SHA-256 (difficulty 4) sebelum submit login — cegah bot/brute force; challenge single-use disimpan di Redis 5 menit |
+| Field-level encryption | Email dan telepon disimpan AES-256-GCM di DB; `ENCRYPTION_KEY` wajib 64-char hex (fail-closed: non-hex throw); migration-safe via `decryptOptional()` |
+| Email lookup           | HMAC-SHA256 deterministik (`emailHash`): bukan plaintext                     |
+| CSRF protection        | Origin header check (primer) + Referer fallback (sekunder) untuk semua mutating request; fail-closed: request tanpa origin/referer yang dikenal langsung ditolak |
+| PoW Captcha            | Proof-of-Work SHA-256 (difficulty 4) sebelum submit login: cegah bot/brute force; challenge single-use disimpan di Redis 5 menit |
 | Rate limiting          | Redis atomic `SET NX EX` di semua endpoint sensitif: login, OTP verify (10 req/15 menit per IP), reset password (10 req/15 menit per IP), PDF token, antrian atasan, backup, konfirmasi token, bulk import pengguna, ArcGIS login relay (5 req/menit per IP) |
 | Input validation       | Zod v4 di semua POST/PATCH/PUT endpoint; XML import menolak `<!DOCTYPE` / `<!ENTITY` sebelum parsing (cegah XXE) |
 | IDOR protection        | PDF QC/QE hanya dapat diakses oleh org yang sama (PEMERIKSA/ATASAN_PEMERIKSA) atau pemilik (PRODUSEN); WALIDATA/ADMIN bersifat lintas-org; WALIDATA tidak bisa mengedit pengguna dari org lain |
 | SSRF guard             | `safeFetch()` dengan `redirect:'manual'`, validasi per-hop, blokir IPv4/IPv6 private + link-local |
-| SVG upload             | Magic bytes validation + CSP sandbox + `Content-Disposition: attachment` — cegah stored XSS |
-| OTP login              | Kode 6-digit via email/WhatsApp, opsional (default: nonaktif pada fresh install); perbandingan hash menggunakan `timingSafeEqual` — cegah timing attack; HMAC key fail-closed — `APP_SECRET` atau `JWT_SECRET` wajib diset |
+| SVG upload             | Magic bytes validation + CSP sandbox + `Content-Disposition: attachment`, cegah stored XSS |
+| OTP login              | Kode 6-digit via email/WhatsApp, opsional (default: nonaktif pada fresh install); perbandingan hash menggunakan `timingSafeEqual`, cegah timing attack; HMAC key fail-closed: `APP_SECRET` atau `JWT_SECRET` wajib diset |
 | Security headers       | CSP nonce per-request (tanpa `'unsafe-inline'`), HSTS (2 tahun), X-Frame-Options, Referrer-Policy, Permissions-Policy |
 | Idle session           | Logout otomatis setelah 1 hari tidak aktif (Redis idle key) |
 
@@ -472,7 +472,7 @@ Setiap perubahan status memicu notifikasi:
 | Nginx 1.27              | Reverse proxy, SSL termination                                   |
 | Certbot                 | Let's Encrypt otomatis, atau sertifikat komersial                |
 | ext-serv                | Microservice internal: email (SMTP) + WhatsApp (whatsapp-web.js) |
-| GeoServer 3.0 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver` — lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
+| GeoServer 3.0 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver`, lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
 
 ### GeoServer Bawaan (opsional)
 
@@ -486,13 +486,13 @@ layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Paket 
 | Data | Konfigurasi GeoServer di volume `geoserver_data`; data vektor di database PostGIS terpisah `geomdb_geodata` (container `postgres` yang sama), dibuat container `migrate` dengan role **hanya-baca** `geomdb_geoserver`. |
 | Penyiapan otomatis | Saat aplikasi start: workspace `geomdb`, datastore PostGIS `geodata`, WFS hanya-baca (tanpa WFS-T), aturan akses `geomdb.*.r=ADMIN`, lalu terdaftar sebagai **Server Geospasial** "GeoServer Bawaan". Status & tombol *Siapkan / Perbaiki*: menu admin **GeoServer Bawaan**. |
 | Akses publik | Hanya layanan OWS lewat nginx: `/geoserver/ows`, `/wms`, `/wfs`, `/wcs`, `/wmts`, per-workspace/per-layer, `gwc/service`. REST (`/geoserver/rest`) dan UI admin (`/geoserver/web`) **tertutup**. |
-| Layer | Workspace data geomdb-hub **tertutup untuk publik** (`geomdb.*.r=ADMIN`). Layer data unggahan dibuka otomatis (`geomdb.<layer>.r=*`) selama metadata paketnya **PUBLISHED**, dan ditutup lagi bila metadata disembunyikan (PRIVATE), ditarik untuk revisi, atau dihapus — diselaraskan setiap kali status terbit berubah (sinkron CSW) dan tiap 5 menit. Aturan akses per layer di workspace `geomdb` dikelola aplikasi: aturan manual di workspace ini akan dihapus. Sebelum terbit, pratinjau di aplikasi (Tahap 1, Daftar Metadata, tab Preview Map) lewat proxy berlogin. |
+| Layer | Workspace data geomdb-hub **tertutup untuk publik** (`geomdb.*.r=ADMIN`). Layer data unggahan dibuka otomatis (`geomdb.<layer>.r=*`) selama metadata paketnya **PUBLISHED**, dan ditutup lagi bila metadata disembunyikan (PRIVATE), ditarik untuk revisi, atau dihapus: diselaraskan setiap kali status terbit berubah (sinkron CSW) dan tiap 5 menit. Aturan akses per layer di workspace `geomdb` dikelola aplikasi: aturan manual di workspace ini akan dihapus. Sebelum terbit, pratinjau di aplikasi (Tahap 1, Daftar Metadata, tab Preview Map) lewat proxy berlogin. |
 | UI web admin | `ssh -L 8600:127.0.0.1:8600 user@server`, lalu buka `http://localhost:8600/geoserver/web` (user `admin`, password `GEOSERVER_ADMIN_PASSWORD`). Password dipasang ulang dari `.env` setiap container start. |
-| Pengolah data spasial | Container `pengolah` (image `…/geomdb-hub-installer/pengolah`, GDAL + API internal, `docker/pengolah`) ikut aktif bersama GeoServer: memeriksa berkas unggahan Paket Data (Shapefile .zip, GeoPackage, GeoJSON) dan mengimpornya ke `geomdb_geodata` dengan role penulis `geomdb_pengolah` (bukan superuser; tabelnya otomatis terbaca role GeoServer). Tanpa port host — hanya dipanggil app dengan `PENGOLAH_API_KEY`. Berkas dibaca dari volume `unggahan_geodata`. |
-| Unggah data (Paket Data) | Tahap 1 punya pilihan sumber ketiga **Unggah data** (muncul bila GeoServer bawaan + pengolah aktif): Shapefile .zip, GeoPackage, atau GeoJSON hingga `UNGGAH_VEKTOR_MAKS_MB` (bawaan 500 MB), dikirim per potongan 8 MB dan dilanjutkan bila putus. Pengolah memeriksa isinya (layer, geometri, jumlah fitur, EPSG); berkas berisi beberapa layer → pilih satu. Impor berjalan bergiliran (antrean `geodata`), lalu tabel diterbitkan sebagai layer di workspace `geomdb` — **tertutup** sampai metadatanya terbit — dan dibaca seperti layanan biasa (WFS + pratinjau WMS). Pratinjau di aplikasi lewat proxy berlogin `/api/paket/[id]/peta` (hanya layer paket itu). Sumber diganti, dihapus, atau paket dihapus → tabel & layer lamanya ikut dihapus. |
-| Unggah raster | Bila `UNGGAH_RASTER_ENABLED=true` (bawaan **mati**), Tahap 1 juga menerima GeoTIFF (.tif) hingga `UNGGAH_RASTER_MAKS_MB` (bawaan 2048 MB). Pengolah memeriksa ukuran, band, tipe data & EPSG (raster yang setelah dibuka melebihi `UNGGAH_RASTER_PIKSEL_MAKS_GB`, bawaan 16 GB, ditolak), lalu mengubahnya menjadi Cloud Optimized GeoTIFF di volume `raster_geodata` (dibaca GeoServer hanya-baca) dan menerbitkannya sebagai coverage — dibaca sebagai WCS + pratinjau WMS, tertutup sampai metadata terbit. Ruang disk diperiksa sebelum konversi. |
+| Pengolah data spasial | Container `pengolah` (image `…/geomdb-hub-installer/pengolah`, GDAL + API internal, `docker/pengolah`) ikut aktif bersama GeoServer: memeriksa berkas unggahan Paket Data (Shapefile .zip, GeoPackage, GeoJSON) dan mengimpornya ke `geomdb_geodata` dengan role penulis `geomdb_pengolah` (bukan superuser; tabelnya otomatis terbaca role GeoServer). Tanpa port host: hanya dipanggil app dengan `PENGOLAH_API_KEY`. Berkas dibaca dari volume `unggahan_geodata`. |
+| Unggah data (Paket Data) | Tahap 1 punya pilihan sumber ketiga **Unggah data** (muncul bila GeoServer bawaan + pengolah aktif): Shapefile .zip, GeoPackage, atau GeoJSON hingga `UNGGAH_VEKTOR_MAKS_MB` (bawaan 500 MB), dikirim per potongan 8 MB dan dilanjutkan bila putus. Pengolah memeriksa isinya (layer, geometri, jumlah fitur, EPSG); berkas berisi beberapa layer → pilih satu. Impor berjalan bergiliran (antrean `geodata`), lalu tabel diterbitkan sebagai layer di workspace `geomdb`, **tertutup** sampai metadatanya terbit: dan dibaca seperti layanan biasa (WFS + pratinjau WMS). Pratinjau di aplikasi lewat proxy berlogin `/api/paket/[id]/peta` (hanya layer paket itu). Sumber diganti, dihapus, atau paket dihapus → tabel & layer lamanya ikut dihapus. |
+| Unggah raster | Bila `UNGGAH_RASTER_ENABLED=true` (bawaan **mati**), Tahap 1 juga menerima GeoTIFF (.tif) hingga `UNGGAH_RASTER_MAKS_MB` (bawaan 2048 MB). Pengolah memeriksa ukuran, band, tipe data & EPSG (raster yang setelah dibuka melebihi `UNGGAH_RASTER_PIKSEL_MAKS_GB`, bawaan 16 GB, ditolak), lalu mengubahnya menjadi Cloud Optimized GeoTIFF di volume `raster_geodata` (dibaca GeoServer hanya-baca) dan menerbitkannya sebagai coverage: dibaca sebagai WCS + pratinjau WMS, tertutup sampai metadata terbit. Ruang disk diperiksa sebelum konversi. |
 | Spesifikasi | Menu **g** memeriksa RAM & disk sebelum mengaktifkan: ditolak di bawah 4 GB RAM / 5 GB disk kosong, minta konfirmasi di bawah 6 GB / 20 GB; `GEOSERVER_JAVA_OPTS` diisi sesuai RAM bila belum diatur sendiri. |
-| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,65 GB, GeoServer + pengolah) — letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
+| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,65 GB, GeoServer + pengolah): letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
 
 ---
 
@@ -526,7 +526,7 @@ layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Paket 
 | 443  | HTTPS                    |
 | 22   | SSH                      |
 
-Port internal (3000, 5432, 6379, 9000, 9001, 8080, 3007) **tidak dibuka** ke jaringan — diakses oleh Nginx dan antar-container via Docker network.
+Port internal (3000, 5432, 6379, 9000, 9001, 8080, 3007) **tidak dibuka** ke jaringan: diakses oleh Nginx dan antar-container via Docker network.
 Sejak v1.1.37 `docker-compose.yml` mengikatnya ke `127.0.0.1` (variabel `INTERNAL_BIND` dan `APP_BIND` di `.env`),
 jadi hanya 80/443 yang terjangkau dari luar meskipun firewall belum dipasang (Docker melewati UFW).
 Mode tanpa Nginx (`USE_NGINX=false`) membuka port aplikasi ke jaringan (`APP_BIND=0.0.0.0`, diisi otomatis oleh `deploy.sh`).
@@ -551,7 +551,7 @@ cd geomdb-hub
 
 ### 2. Konfigurasi environment via wizard deploy.sh
 
-Jalankan wizard interaktif — tidak perlu menyalin `.env.example` secara manual:
+Jalankan wizard interaktif: tidak perlu menyalin `.env.example` secara manual:
 
 ```bash
 bash deploy.sh
@@ -589,21 +589,21 @@ Variabel yang **wajib** diisi wizard:
 
 ### 3. Siapkan SSL
 
-**Opsi A — Let's Encrypt (otomatis, gratis):**
+**Opsi A: Let's Encrypt (otomatis, gratis):**
 
 ```bash
 npm run ssl:certbot
 # Ikuti instruksi, masukkan domain dan email
 ```
 
-**Opsi B — Sertifikat komersial:**
+**Opsi B: Sertifikat komersial:**
 
 ```bash
 npm run ssl:install
 # Ikuti instruksi, letakkan file .crt dan .key
 ```
 
-**Opsi C — Self-signed (hanya untuk testing internal):**
+**Opsi C: Self-signed (hanya untuk testing internal):**
 
 ```bash
 npm run ssl:generate
@@ -622,7 +622,7 @@ Docker akan otomatis:
 3. Menjalankan migrasi database dan seed data awal
 4. Menjalankan aplikasi di belakang Nginx
 
-> **Fresh install — Login pertama:** OTP login **nonaktif secara default**. Admin dapat langsung masuk dengan email + password tanpa perlu konfigurasi SMTP terlebih dahulu. Setelah masuk, aktifkan OTP dan konfigurasikan SMTP di **Pengaturan Org. → Email**.
+> **Fresh install: Login pertama:** OTP login **nonaktif secara default**. Admin dapat langsung masuk dengan email + password tanpa perlu konfigurasi SMTP terlebih dahulu. Setelah masuk, aktifkan OTP dan konfigurasikan SMTP di **Pengaturan Org. → Email**.
 
 ### 5. Verifikasi
 
@@ -639,14 +639,14 @@ https://yourdomain.com/admin/status
 
 ### Update aplikasi
 
-**Tanpa CI (build di server — lambat):**
+**Tanpa CI (build di server: lambat):**
 
 ```bash
 git pull
 docker compose up -d --build app migrate ext-serv
 ```
 
-**Dengan CI (pull image dari registry — cepat, direkomendasikan):**
+**Dengan CI (pull image dari registry: cepat, direkomendasikan):**
 
 ```bash
 docker compose pull migrate app ext-serv
@@ -658,11 +658,11 @@ docker compose up -d
 
 ### Instalasi di Sub-Direktori Kustom
 
-Gunakan opsi ini jika domain sudah terpakai dan aplikasi harus berjalan di sub-path tertentu — misalnya `https://data.bantenprov.go.id/metadata` alih-alih di root.
+Gunakan opsi ini jika domain sudah terpakai dan aplikasi harus berjalan di sub-path tertentu: misalnya `https://data.bantenprov.go.id/metadata` alih-alih di root.
 
-> **Mengapa perlu image terpisah?** Next.js mem-*bake* `basePath` saat build-time. Nilai ini tidak bisa diubah tanpa rebuild — karena itu setiap basePath yang unik membutuhkan image Docker tersendiri.
+> **Mengapa perlu image terpisah?** Next.js mem-*bake* `basePath` saat build-time. Nilai ini tidak bisa diubah tanpa rebuild: karena itu setiap basePath yang unik membutuhkan image Docker tersendiri.
 
-**Langkah 1 — Build image kustom (GitHub Actions)**
+**Langkah 1: Build image kustom (GitHub Actions)**
 
 Di repo `geomdb-hub`, jalankan manual workflow **Actions → Build custom basePath image**:
 
@@ -677,11 +677,11 @@ Setelah ~5 menit, image tersedia di GHCR:
 ghcr.io/harihk1/geomdb-hub-installer/app-metadata:latest
 ```
 
-**Langkah 2 — Set package ke Public**
+**Langkah 2: Set package ke Public**
 
 Package GHCR baru default *private*. Buka GitHub → Packages → `geomdb-hub-installer/app-{slug}` → Package settings → **Change visibility → Public**, agar instansi bisa pull tanpa token.
 
-**Langkah 3 (opsional) — Buat installer tarball**
+**Langkah 3 (opsional): Buat installer tarball**
 
 Untuk instansi yang menginstal via tarball offline, jalankan **Actions → Release custom basePath installer**:
 
@@ -726,7 +726,7 @@ location /metadata/ {
 }
 ```
 
-> **Penting:** Jangan strip prefix — `proxy_pass` harus menyertakan `/metadata/` di akhir (bukan hanya `http://localhost:3000/`). Next.js mengharapkan path lengkap termasuk basePath.
+> **Penting:** Jangan strip prefix; `proxy_pass` harus menyertakan `/metadata/` di akhir (bukan hanya `http://localhost:3000/`). Next.js mengharapkan path lengkap termasuk basePath.
 
 ---
 
@@ -772,7 +772,7 @@ Harus diawali `http://` atau `https://`. Contoh: `https://www.big.go.id`.
 
 ### File Identifier / UUID
 
-Isian opsional — jika dikosongkan, sistem generate UUID otomatis. Jika diisi, harus unik di seluruh sistem. Format UUID: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.
+Isian opsional: jika dikosongkan, sistem generate UUID otomatis. Jika diisi, harus unik di seluruh sistem. Format UUID: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`.
 
 ---
 
@@ -786,10 +786,10 @@ Halaman referensi standar metadata geospasial yang digunakan dalam sistem. Seed 
 
 | Kode                    | Judul                                                  | Kategori            |
 | ----------------------- | ------------------------------------------------------ | ------------------- |
-| SNI ISO 19115-1:2014    | Metadata — Dasar-dasar                                 | Metadata Geospasial |
-| SNI ISO 19115-3:2016    | Metadata — Implementasi XML (format ekspor utama JIGN) | Metadata Geospasial |
-| ISO 19115-3:2018        | Metadata — XML (amandemen, format ekspor alternatif)   | Metadata Geospasial |
-| ISO 19139:2007          | Metadata — GMD (kompatibilitas sistem lama)            | Metadata Geospasial |
+| SNI ISO 19115-1:2014    | Metadata; Dasar-dasar                                 | Metadata Geospasial |
+| SNI ISO 19115-3:2016    | Metadata; Implementasi XML (format ekspor utama JIGN) | Metadata Geospasial |
+| ISO 19115-3:2018        | Metadata; XML (amandemen, format ekspor alternatif)   | Metadata Geospasial |
+| ISO 19139:2007          | Metadata; GMD (kompatibilitas sistem lama)            | Metadata Geospasial |
 | ISO 19157:2013          | Kualitas Data (QC/QE/QA)                               | Kualitas Data       |
 | ISO 19111:2019          | Referensi Koordinat (CRS, EPSG)                        | Referensi Spasial   |
 | ISO 19108:2002          | Temporal Schema                                        | Referensi Spasial   |
@@ -803,8 +803,8 @@ Admin dapat menambah, mengedit urutan, atau menonaktifkan standar dari halaman *
 
 Hub dokumentasi dengan dua kategori:
 
-- **Panduan** (10 halaman) — cara menggunakan sistem: pengenalan, registrasi, membuat metadata, identifikasi & kata kunci, cakupan spasial/temporal, kualitas & silsilah, distribusi & layanan, publikasi & ekspor, QC/QE/QA, dan katalog publik & CSW.
-- **API** (3 halaman) — referensi teknis: pengenalan API, endpoint REST publik, dan endpoint OGC CSW.
+- **Panduan** (10 halaman): cara menggunakan sistem: pengenalan, registrasi, membuat metadata, identifikasi & kata kunci, cakupan spasial/temporal, kualitas & silsilah, distribusi & layanan, publikasi & ekspor, QC/QE/QA, dan katalog publik & CSW.
+- **API** (3 halaman): referensi teknis: pengenalan API, endpoint REST publik, dan endpoint OGC CSW.
 
 Konten ditulis dalam format Markdown dan di-render di sisi klien. Admin mengelola halaman dari **Admin → Dokumentasi**.
 
@@ -818,7 +818,7 @@ Admin mengelola item FAQ dari **Admin → Dokumentasi → FAQ**.
 
 ## GitLab CI Pipeline (Opsional)
 
-Pipeline otomatis membangun image Docker dan mendorongnya ke **GitLab Container Registry** setiap kali ada push ke branch `main` atau `development`. Server tidak perlu build sama sekali — cukup `docker compose pull`.
+Pipeline otomatis membangun image Docker dan mendorongnya ke **GitLab Container Registry** setiap kali ada push ke branch `main` atau `development`. Server tidak perlu build sama sekali: cukup `docker compose pull`.
 
 ### Cara Kerja
 
@@ -832,7 +832,7 @@ Layer build di-cache dari image sebelumnya (`--cache-from`), sehingga build kedu
 
 ### Setup (sekali saja)
 
-**1. Variabel CI** — GitLab → Settings → CI/CD → Variables:
+**1. Variabel CI**: GitLab → Settings → CI/CD → Variables:
 
 | Variable                | Contoh                          | Keterangan                             |
 | ----------------------- | ------------------------------- | -------------------------------------- |
@@ -895,7 +895,7 @@ location /geomdb-hub/ {
 
 Sesuaikan `/geomdb-hub/` dengan nilai `NEXT_PUBLIC_BASE_PATH` di `.env` Anda.
 
-#### (Opsional) Hardening CSP — hapus `script-src 'unsafe-inline'`
+#### (Opsional) Hardening CSP: hapus `script-src 'unsafe-inline'`
 
 Aplikasi default mengirim CSP statis ber-`'unsafe-inline'` (akar: halaman Next
 di-prerender statis → nonce tak bisa ditempel di app). Untuk menaikkan skor VA,
@@ -903,7 +903,7 @@ nginx GeoNode bisa **menstempel nonce per-request** ke setiap `<script>` sehingg
 `'unsafe-inline'` dapat dihapus. Ganti location di atas dengan:
 
 ```nginx
-# Pengecualian PDF QC/QE (boleh di-iframe internal) — taruh DI ATAS /geomdb-hub/
+# Pengecualian PDF QC/QE (boleh di-iframe internal): taruh DI ATAS /geomdb-hub/
 location ~ ^/geomdb-hub/api/metadata/[^/]+/qcqe/pdf$ {
     proxy_pass http://geomdb_app:3000;
     proxy_set_header Host $host;
@@ -911,10 +911,10 @@ location ~ ^/geomdb-hub/api/metadata/[^/]+/qcqe/pdf$ {
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; frame-ancestors 'self'" always;
 }
 
-# Dokumen PDF (QC/QE + SPD/KAK/Pedoman) — boleh di-embed iframe internal.
+# Dokumen PDF (QC/QE + SPD/KAK/Pedoman): boleh di-embed iframe internal.
 # Regex diprioritaskan di atas prefix /geomdb-hub/. frame-ancestors 'self'
 # menggantikan 'none' agar preview PDF di halaman Pemeriksa & Walidata tak terblokir.
-# (Sesuaikan port upstream dengan punya Anda — mis. 3000/3001.)
+# (Sesuaikan port upstream dengan punya Anda: mis. 3000/3001.)
 location ~ ^/geomdb-hub/api/metadata/[^/]+/(qcqe/pdf|pemeriksa/spd)$ {
     proxy_pass http://geomdb_app:3000;
     proxy_set_header Host              $host;
@@ -930,7 +930,7 @@ location ~ ^/geomdb-hub/api/metadata/[^/]+/(qcqe/pdf|pemeriksa/spd)$ {
 }
 
 location /geomdb-hub/ {
-    # Blok probe Server Action (app tak memakai Server Action — semua via /api/*).
+    # Blok probe Server Action (app tak memakai Server Action: semua via /api/*).
     # Cegah error log "Failed to find Server Action". HAPUS jika mulai pakai Server Action.
     if ($http_next_action) { return 400; }
 
@@ -1028,7 +1028,7 @@ npm run setup
 npm run dev
 ```
 
-Buka `http://localhost:3000` — login dengan email dan password dari `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.
+Buka `http://localhost:3000`, login dengan email dan password dari `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`.
 
 ### Perintah development berguna
 
@@ -1061,13 +1061,13 @@ flowchart TD
 | Service    | Port Default | Keterangan                       |
 | ---------- | ------------ | -------------------------------- |
 | `nginx`    | 80 / 443     | Reverse proxy & SSL              |
-| `app`      | 3000         | Next.js — antarmuka utama        |
+| `app`      | 3000         | Next.js: antarmuka utama        |
 | `postgres` | 5432         | PostgreSQL 16 + PostGIS 3.4      |
 | `redis`    | 6379         | Cache & session                  |
 | `minio`    | 9000 / 9001  | Object storage (API / Console)   |
 | `pycsw`    | 8080         | OGC CSW catalogue                |
 | `ext-serv` | 3007         | Notifikasi email + WhatsApp      |
-| `migrate`  | —            | One-shot: migrasi DB saat deploy |
+| `migrate`  | -            | One-shot: migrasi DB saat deploy |
 
 ### Urutan Startup (otomatis)
 
@@ -1112,7 +1112,7 @@ docker compose restart app
 # Stop semua (data tetap)
 docker compose down
 
-# Stop dan hapus semua data — HATI-HATI!
+# Stop dan hapus semua data: HATI-HATI!
 docker compose down -v
 
 # Rebuild image app setelah perubahan kode
@@ -1132,7 +1132,7 @@ ADMIN dapat mengunduh backup metadata langsung dari browser melalui halaman `/ad
 3. Klik **Download ZIP**
 
 Fitur tambahan di halaman backup:
-- **Tombol Detail** — lihat isian metadata lengkap + status dokumen QC/QE/QA tanpa perlu record berstatus PUBLISHED
+- **Tombol Detail**: lihat isian metadata lengkap + status dokumen QC/QE/QA tanpa perlu record berstatus PUBLISHED
 - **Filter** kolom Instansi, Tipe Data, Status
 - **Pencarian** judul & organisasi
 
@@ -1190,7 +1190,7 @@ Jika terjadi insiden:
 
 ## Keamanan Deployment
 
-### Konfigurasi Nginx — Trusted Proxy
+### Konfigurasi Nginx: Trusted Proxy
 
 Agar rate limiting dan IP tracking berjalan benar, Nginx **wajib** meneruskan IP klien yang asli. Tambahkan konfigurasi berikut di block `server` Nginx:
 

@@ -41,7 +41,7 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (secrets — jangan di-commit)
+# env files (secrets: jangan di-commit)
 .env
 .env.*
 !.env.example

@@ -19,7 +19,7 @@ logfile=/dev/stdout
 
 [metadata:main]
 identification_title=Geomdb Hub CSW (pycsw)
-identification_abstract=OGC Catalogue Service 2.0.2 — Katalog metadata geospasial JIGN/INA-SDI
+identification_abstract=OGC Catalogue Service 2.0.2 - Katalog metadata geospasial JIGN/INA-SDI
 identification_keywords=metadata,geospasial,JIGN,INA-SDI,ISO19115
 identification_keywords_type=theme
 identification_fees=None
