@@ -4798,6 +4798,226 @@ ${W}  Pra-render thumbnail katalog${NC}"
   ok "Selesai. Kartu di /katalog dan /data kini tampil dari simpanan."
 }
 
+# ─── Cek keamanan CSW (pycsw) ─────────────────────────────────────────
+# HANYA MEMBACA: konfigurasi, container, dan data tidak diubah; tidak ada restart.
+# Fitur tulis pycsw (CSW-T Transaction) MEMANG dipakai aplikasi: record katalog
+# dimasukkan & dihapus dari container app lewat jaringan internal Docker. Yang
+# diperiksa adalah siapa lagi yang bisa memakainya. Celah "CSW-T terbuka" ditutup
+# sejak v1.1.37 (allowed_ips jaringan internal, port pycsw di 127.0.0.1, penyaring
+# endpoint publik /csw). JANGAN matikan transactions di pycsw (mis. skrip
+# amankan_csw.sh): katalog CSW berhenti diperbarui.
+
+# Alamat/rentang di allowed_ips termasuk jaringan internal (loopback/RFC 1918)?
+_csw_ip_internal() {
+  local a="${1%%/*}" n="" min
+  [[ "$1" == */* ]] && n="${1##*/}"
+  case "$a" in
+    ::1) return 0 ;;
+    127.*|10.*) min=8 ;;
+    172.1[6-9].*|172.2[0-9].*|172.3[01].*) min=12 ;;
+    192.168.*) min=16 ;;
+    *) return 1 ;;
+  esac
+  [[ -z "$n" ]] && return 0
+  [[ "$n" =~ ^[0-9]+$ ]] && (( n >= min ))
+}
+
+fn_cek_csw() {
+  echo -e "
+${W}  Cek keamanan CSW (pycsw)${NC}"
+  echo "  ---------------------------------------------"
+  echo -e "  ${DIM}Hanya membaca: konfigurasi, container, dan data TIDAK diubah.${NC}"
+  echo -e "  ${DIM}Fitur tulis pycsw (CSW-T) memang dipakai aplikasi untuk mengisi katalog CSW;${NC}"
+  echo -e "  ${DIM}yang diperiksa adalah siapa lagi yang bisa memakainya.${NC}"
+
+  local temuan=0 catatan=0 celah=0 rapikan=0 saran_versi="versi terbaru jalur 1.2.x"
+  local id_pycsw
+  id_pycsw="$(docker compose ps -q pycsw 2>/dev/null || true)"
+  if [[ -z "$id_pycsw" || "$(docker inspect -f '{{.State.Running}}' "$id_pycsw" 2>/dev/null || true)" != "true" ]]; then
+    warn "Container pycsw tidak berjalan. Nyalakan dulu (menu r), lalu ulangi."
+    return 0
+  fi
+  local pg=false
+  docker compose exec -T postgres true </dev/null &>/dev/null && pg=true
+
+  # ── 1. Endpoint publik /csw ──────────────────────────────────────────
+  echo -e "
+  ${W}1. Endpoint publik /csw${NC}"
+  local ver="" saring="" prov="?"
+  if docker compose exec -T app true </dev/null &>/dev/null; then
+    ver="$(docker compose exec -T app sh -c 'grep -m1 "\"version\"" package.json 2>/dev/null' </dev/null 2>/dev/null | cut -d'"' -f4 || true)"
+    if docker compose exec -T app sh -c 'grep -rqF "Body XML tidak sah atau memuat DOCTYPE/ENTITY" .next/server 2>/dev/null' </dev/null &>/dev/null; then
+      saring=ya
+    else
+      saring=tidak
+    fi
+  fi
+  if [[ "$pg" == true ]]; then
+    local _p
+    if _p="$(docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tA -v ON_ERROR_STOP=1 \
+        -c "SELECT value FROM \"SystemSetting\" WHERE key = 'csw_provider'" </dev/null 2>/dev/null)"; then
+      _p="$(tr -d '\r[:space:]' <<< "$_p")"
+      [[ "$_p" == "pycsw" ]] && prov=pycsw || prov=custom
+    fi
+  fi
+  echo -e "  ${DIM}Versi aplikasi: ${ver:-tidak terbaca}; penyedia /csw: ${prov/\?/tidak terbaca}${NC}"
+  case "$saring" in
+    ya)
+      ok "/csw menyaring permintaan: hanya operasi baca yang sampai ke pycsw." ;;
+    tidak)
+      if [[ "$prov" == "custom" ]]; then
+        warn "/csw belum punya penyaring, tetapi kini dilayani aplikasi sendiri (pycsw tidak terjangkau)."
+        echo -e "     ${DIM}Bila Pengaturan CSW diganti ke pycsw, Transaction dari internet ikut diteruskan.${NC}"
+        catatan=$((catatan + 1)); celah=1
+      else
+        err "/csw meneruskan permintaan apa adanya ke pycsw, TERMASUK Transaction (tambah/ubah/hapus record)."
+        temuan=$((temuan + 1)); celah=1
+      fi ;;
+    *)
+      warn "Container app tidak berjalan: endpoint /csw tidak bisa diperiksa." ;;
+  esac
+
+  # ── 2. Port pycsw di host ────────────────────────────────────────────
+  echo -e "
+  ${W}2. Port pycsw${NC}"
+  local ports baris alamat hostip terbuka="" lokal=""
+  ports="$(docker port "$id_pycsw" 2>/dev/null || true)"
+  while IFS= read -r baris; do
+    [[ -z "$baris" ]] && continue
+    alamat="${baris##*-> }"; hostip="${alamat%:*}"; hostip="${hostip#[}"; hostip="${hostip%]}"
+    case "$hostip" in
+      127.*|::1) lokal+="${alamat} " ;;
+      *) terbuka+="${alamat} " ;;
+    esac
+  done <<< "$ports"
+  if [[ -n "$terbuka" ]]; then
+    err "Port pycsw terbuka di ${terbuka% }: bisa dihubungi langsung, melewati aplikasi."
+    echo -e "     ${DIM}Docker melewati aturan UFW. allowed_ips pycsw juga bisa dikelabui lewat header X-Forwarded-For.${NC}"
+    echo -e "     ${DIM}INTERNAL_BIND di .env: ${INTERNAL_BIND:-(tidak ada)}; bawaan v1.1.37 ke atas = 127.0.0.1.${NC}"
+    temuan=$((temuan + 1)); celah=1
+  elif [[ -n "$lokal" ]]; then
+    ok "Port pycsw hanya di localhost (${lokal% })."
+  else
+    ok "Port pycsw tidak dibuka ke host."
+  fi
+
+  # ── 3. Izin tulis di konfigurasi pycsw yang aktif ──────────────────────
+  echo -e "
+  ${W}3. Izin tulis pycsw (konfigurasi aktif)${NC}"
+  local mgr trans ips ip luar="" bintang=false
+  mgr="$(docker compose exec -T pycsw sh -c 'f="${PYCSW_CONFIG:-/etc/pycsw/pycsw.cfg}"; sed -n "/^\[manager\]/,/^\[/p" "$f"' </dev/null 2>/dev/null | tr -d '\r' || true)"
+  trans="$(sed -n 's/^[[:space:]]*transactions[[:space:]]*=[[:space:]]*//p' <<< "$mgr" | head -1 || true)"
+  ips="$(sed -n 's/^[[:space:]]*allowed_ips[[:space:]]*=[[:space:]]*//p' <<< "$mgr" | head -1 || true)"
+  ips="${ips// /}"
+  if [[ -z "$mgr" ]]; then
+    warn "Konfigurasi pycsw tidak terbaca."
+  elif [[ "${trans,,}" != "true" ]]; then
+    warn "Fitur tulis pycsw MATI (transactions=${trans:-kosong}): aman dari luar, tetapi aplikasi"
+    echo -e "     ${DIM}juga tidak bisa mengisi katalog CSW (tombol Sync ke pycsw gagal). Biasanya akibat${NC}"
+    echo -e "     ${DIM}konfigurasi diubah manual; menu 4 (Deploy server) mengembalikan konfigurasi bawaan.${NC}"
+    catatan=$((catatan + 1))
+  elif [[ -z "$ips" ]]; then
+    warn "allowed_ips kosong: semua alamat ditolak, termasuk aplikasi (katalog CSW tidak terisi)."
+    catatan=$((catatan + 1))
+  else
+    local daftar_ip=()
+    IFS=',' read -ra daftar_ip <<< "$ips"
+    for ip in "${daftar_ip[@]}"; do
+      [[ -z "$ip" ]] && continue
+      if [[ "$ip" == "*" || "$ip" == "*.*.*.*" || "$ip" == "0.0.0.0/0" ]]; then bintang=true
+      elif ! _csw_ip_internal "$ip"; then luar+="${ip} "; fi
+    done
+    if [[ "$bintang" == true ]]; then
+      err "allowed_ips mengizinkan SEMUA alamat menulis ke katalog (${ips})."
+      temuan=$((temuan + 1)); celah=1
+    elif [[ -n "$luar" ]]; then
+      warn "allowed_ips mengizinkan alamat di luar jaringan internal: ${luar% }. Pastikan memang disengaja."
+      catatan=$((catatan + 1))
+    else
+      ok "Hanya jaringan internal yang boleh menulis (${ips})."
+    fi
+  fi
+
+  # ── 4. Record di pycsw dibanding metadata terbit ───────────────────────
+  echo -e "
+  ${W}4. Isi katalog pycsw${NC}"
+  local repo dbp tabel tmpd j_pycsw j_app j_asing j_kurang j_pola
+  repo="$(docker compose exec -T pycsw sh -c 'f="${PYCSW_CONFIG:-/etc/pycsw/pycsw.cfg}"; sed -n "/^\[repository\]/,/^\[/p" "$f"' </dev/null 2>/dev/null | tr -d '\r' || true)"
+  # Hanya nama database & tabel yang diambil; baris database= memuat password, jangan dicetak.
+  dbp="$(sed -n 's#^[[:space:]]*database[[:space:]]*=.*/\([A-Za-z0-9_]*\)[^/]*$#\1#p' <<< "$repo" | head -1 || true)"
+  tabel="$(sed -n 's/^[[:space:]]*table[[:space:]]*=[[:space:]]*//p' <<< "$repo" | head -1 || true)"
+  tabel="${tabel:-records}"
+  if [[ "$pg" != true ]]; then
+    warn "Container postgres tidak berjalan: isi katalog tidak bisa diperiksa."
+  elif ! [[ "$dbp" =~ ^[A-Za-z0-9_]+$ && "$tabel" =~ ^[A-Za-z0-9_]+$ ]]; then
+    warn "Database pycsw tidak dikenali dari konfigurasi: isi katalog tidak diperiksa."
+  else
+    tmpd="$(mktemp -d)"
+    if docker compose exec -T postgres psql -U geomdb -d geomdb_hub -tA -v ON_ERROR_STOP=1 \
+         -c "SELECT coalesce(nullif(\"fileIdentifier\", ''), id) FROM \"MetadataRecord\" WHERE status = 'PUBLISHED'" \
+         </dev/null > "$tmpd/app" 2>/dev/null \
+       && docker compose exec -T postgres psql -U geomdb -d "$dbp" -tA -F $'\t' -v ON_ERROR_STOP=1 \
+         -c "SELECT translate(identifier, E'\t\r\n', '   '), left(translate(coalesce(title, ''), E'\t\r\n', '   '), 70), coalesce(insert_date, '') FROM ${tabel} ORDER BY insert_date DESC NULLS LAST" \
+         </dev/null > "$tmpd/pycsw" 2>/dev/null; then
+      awk -F'\t' 'NR == FNR { k[$0] = 1; next } !($1 in k)' "$tmpd/app" "$tmpd/pycsw" > "$tmpd/asing"
+      awk -F'\t' 'NR == FNR { p[$1] = 1; next } !($0 in p)' "$tmpd/pycsw" "$tmpd/app" > "$tmpd/kurang"
+      j_pycsw=$(wc -l < "$tmpd/pycsw"); j_app=$(wc -l < "$tmpd/app")
+      j_asing=$(wc -l < "$tmpd/asing"); j_kurang=$(wc -l < "$tmpd/kurang")
+      j_pola=$(grep -ciE 'azrael|probe' "$tmpd/asing" || true)
+      echo -e "  ${DIM}Record di pycsw: ${j_pycsw}; metadata terbit di aplikasi: ${j_app}${NC}"
+      if (( j_asing > 0 )); then
+        warn "${j_asing} record di pycsw BUKAN metadata terbit aplikasi."
+        echo -e "     ${DIM}Bisa sisa sinkron (metadata yang sudah ditarik/dihapus) atau titipan pihak luar.${NC}"
+        echo -e "     ${DIM}Terbaru (identifier | judul | tanggal masuk):${NC}"
+        head -20 "$tmpd/asing" | LC_ALL=C tr -d '\000-\010\013-\037\177' | cut -c1-200 \
+          | awk -F'\t' '{ printf "       %s | %s | %s\n", $1, $2, $3 }'
+        (( j_asing > 20 )) && echo -e "       ${DIM}... dan $((j_asing - 20)) lainnya${NC}"
+        rapikan=1; catatan=$((catatan + 1))
+        if (( j_pola > 0 )); then
+          err "${j_pola} di antaranya bernama khas uji serangan (azrael/probe)."
+          temuan=$((temuan + 1))
+        fi
+      else
+        ok "Semua record di pycsw berasal dari metadata terbit aplikasi."
+      fi
+      if (( j_kurang > 0 )); then
+        warn "${j_kurang} metadata terbit belum ada di pycsw."
+        rapikan=1; catatan=$((catatan + 1))
+      fi
+    else
+      warn "Isi katalog tidak terbaca dari database."
+    fi
+    rm -rf "$tmpd"
+  fi
+
+  # ── Ringkasan & saran ───────────────────────────────────────────────
+  echo -e "
+  ${W}Ringkasan${NC}"
+  if (( temuan == 0 && catatan == 0 )); then
+    ok "Tidak ada celah CSW-T yang terdeteksi."
+  else
+    if (( temuan > 0 )); then err "${temuan} temuan keamanan."; fi
+    if (( catatan > 0 )); then warn "${catatan} hal perlu ditinjau."; fi
+    echo ""
+    if (( celah > 0 )); then
+      echo -e "  ${C}→${NC} Perbarui aplikasi ke ${saran_versi} lewat menu 4 (Deploy server)."
+      echo -e "    ${DIM}Pembaruan menutup celah ini tanpa mematikan fitur tulis yang dibutuhkan aplikasi.${NC}"
+    fi
+    if (( rapikan > 0 )); then
+      if (( celah > 0 )); then
+        echo -e "  ${C}→${NC} Setelah celah tertutup: login Admin > Pengaturan CSW > tombol \"Sync ke pycsw\"."
+        echo -e "    ${DIM}Selama celah masih terbuka, record bisa ditanam ulang oleh pihak luar.${NC}"
+      else
+        echo -e "  ${C}→${NC} Rapikan katalog: login Admin > Pengaturan CSW > tombol \"Sync ke pycsw\"."
+      fi
+      echo -e "    ${DIM}Metadata terbit dilengkapi; record yang bukan metadata terbit dihapus otomatis.${NC}"
+    fi
+  fi
+  echo -e "  ${DIM}Jangan matikan transactions di pycsw (mis. lewat skrip amankan_csw.sh):${NC}"
+  echo -e "  ${DIM}katalog CSW aplikasi berhenti diperbarui.${NC}"
+  return 0
+}
+
 main_menu() {
   _load_env_quiet
   # Deteksi mode: installer (tidak ada .git) vs development (ada .git)
@@ -4825,6 +5045,7 @@ main_menu() {
     echo "  │  7. Flush Redis                              │"
     echo "  │  q. Verifikasi ulang dokumen QA              │"
     echo "  │  t. Pra-render thumbnail katalog             │"
+    echo "  │  k. Cek keamanan CSW (hanya baca)            │"
     echo "  │  8. Konfigurasi SSL                          │"
     echo "  │  g. GeoServer bawaan (aktif/nonaktif)        │"
     echo "  │  b. Backup & Restore                         │"
@@ -4847,6 +5068,7 @@ main_menu() {
       7) fn_flush_redis ;;
       q|Q) fn_fix_qa_atasan ;;
       t|T) fn_prerender_thumb ;;
+      k|K) fn_cek_csw ;;
       8) fn_ssl_menu ;;
       g|G) fn_geoserver_menu ;;
       b|B) fn_backup_menu ;;
