@@ -4806,6 +4806,8 @@ ${W}  Pra-render thumbnail katalog${NC}"
 # sejak v1.1.37 (allowed_ips jaringan internal, port pycsw di 127.0.0.1, penyaring
 # endpoint publik /csw). JANGAN matikan transactions di pycsw (mis. skrip
 # amankan_csw.sh): katalog CSW berhenti diperbarui.
+# Tiap temuan diberi saran sesuai penyebabnya (.env, docker-compose.yml, config/pycsw,
+# atau container lama), bukan satu saran "perbarui aplikasi" untuk semua.
 
 # Alamat/rentang di allowed_ips termasuk jaringan internal (loopback/RFC 1918)?
 _csw_ip_internal() {
@@ -4822,6 +4824,53 @@ _csw_ip_internal() {
   [[ "$n" =~ ^[0-9]+$ ]] && (( n >= min ))
 }
 
+# Nilai allowed_ips: "bintang" (semua alamat), "luar <ip ...>" (ada alamat di luar
+# jaringan internal), atau kosong (hanya internal). "*" tidak dikembangkan jadi nama berkas.
+_csw_nilai_ips() {
+  local daftar=() ip luar=""
+  IFS=',' read -ra daftar <<< "${1// /}"
+  for ip in "${daftar[@]}"; do
+    [[ -z "$ip" ]] && continue
+    if [[ "$ip" == "*" || "$ip" == "*.*.*.*" || "$ip" == "0.0.0.0/0" ]]; then
+      echo bintang; return 0
+    fi
+    _csw_ip_internal "$ip" || luar+="${ip} "
+  done
+  [[ -n "$luar" ]] && echo "luar ${luar% }"
+  return 0
+}
+
+# Nilai KUNCI di .env folder installer (baris terakhir yang berlaku), tanpa tanda kutip,
+# komentar di ujung baris, dan spasi. Kosong bila tidak diisi.
+_csw_env_nilai() {
+  [[ -f .env ]] || return 0
+  local v
+  v="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" .env | tail -1 | tr -d '\r')"
+  v="${v%%[[:space:]]#*}"
+  v="${v// /}"
+  v="${v#\"}"; v="${v%\"}"; v="${v#\'}"; v="${v%\'}"
+  printf '%s' "$v"
+}
+
+# Penyebab allowed_ips yang longgar di pycsw yang berjalan, diperiksa menurut urutan sumbernya:
+#   $1 = PYCSW_ALLOWED_IPS di .env, $2 = config/pycsw memakai variabel itu (ya/tidak),
+#   $3 = docker-compose.yml meneruskan PYCSW_ALLOWED_IPS ke pycsw (ya/tidak).
+# Hasil: env | templat | compose | ulang (berkas sudah benar, container dibuat sebelum berkas diperbarui).
+_csw_sebab_ips() {
+  if [[ -n "$1" && -n "$(_csw_nilai_ips "$1")" ]]; then echo env
+  elif [[ "$2" != ya ]]; then echo templat
+  elif [[ "$3" != ya ]]; then echo compose
+  else echo ulang
+  fi
+}
+
+# Tambah saran (teks | keterangan | perintah) ke daftar milik fn_cek_csw; teks sama tidak diulang.
+_csw_saran() {
+  local i
+  for i in "${!saran_teks[@]}"; do [[ "${saran_teks[$i]}" == "$1" ]] && return 0; done
+  saran_teks+=("$1"); saran_ket+=("${2:-}"); saran_cmd+=("${3:-}")
+}
+
 fn_cek_csw() {
   echo -e "
 ${W}  Cek keamanan CSW (pycsw)${NC}"
@@ -4831,6 +4880,8 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
   echo -e "  ${DIM}yang diperiksa adalah siapa lagi yang bisa memakainya.${NC}"
 
   local temuan=0 catatan=0 celah=0 rapikan=0 saran_versi="versi terbaru jalur 1.2.x"
+  local saran_teks=() saran_ket=() saran_cmd=()
+  local ket_pycsw="Record katalog tersimpan di PostgreSQL: membuat ulang container pycsw tidak menghapusnya."
   local id_pycsw
   id_pycsw="$(docker compose ps -q pycsw 2>/dev/null || true)"
   if [[ -z "$id_pycsw" || "$(docker inspect -f '{{.State.Running}}' "$id_pycsw" 2>/dev/null || true)" != "true" ]]; then
@@ -4872,7 +4923,9 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
       else
         err "/csw meneruskan permintaan apa adanya ke pycsw, TERMASUK Transaction (tambah/ubah/hapus record)."
         temuan=$((temuan + 1)); celah=1
-      fi ;;
+      fi
+      _csw_saran "Perbarui aplikasi ke ${saran_versi} lewat menu 4 (Deploy server)." \
+        "Pembaruan menutup celah ini tanpa mematikan fitur tulis yang dibutuhkan aplikasi." ;;
     *)
       warn "Container app tidak berjalan: endpoint /csw tidak bisa diperiksa." ;;
   esac
@@ -4893,8 +4946,26 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
   if [[ -n "$terbuka" ]]; then
     err "Port pycsw terbuka di ${terbuka% }: bisa dihubungi langsung, melewati aplikasi."
     echo -e "     ${DIM}Docker melewati aturan UFW. allowed_ips pycsw juga bisa dikelabui lewat header X-Forwarded-For.${NC}"
-    echo -e "     ${DIM}INTERNAL_BIND di .env: ${INTERNAL_BIND:-(tidak ada)}; bawaan v1.1.37 ke atas = 127.0.0.1.${NC}"
     temuan=$((temuan + 1)); celah=1
+    local p_env p_cmp=tidak
+    p_env="$(_csw_env_nilai INTERNAL_BIND)"
+    grep -qF '${INTERNAL_BIND:-127.0.0.1}:${PORT_PYCSW' docker-compose.yml 2>/dev/null && p_cmp=ya
+    echo -e "     ${DIM}Asal nilai (bawaan: hanya 127.0.0.1):${NC}"
+    echo -e "     ${DIM}  .env INTERNAL_BIND     : ${p_env:-(tidak diisi, ikut bawaan)}${NC}"
+    if [[ "$p_cmp" == ya ]]; then
+      echo -e "     ${DIM}  docker-compose.yml     : port pycsw memakai INTERNAL_BIND${NC}"
+    else
+      echo -e "     ${DIM}  docker-compose.yml     : versi lama (port pycsw tanpa INTERNAL_BIND)${NC}"
+    fi
+    if [[ -n "$p_env" && "$p_env" != 127.* && "$p_env" != "::1" ]]; then
+      _csw_saran "Ubah INTERNAL_BIND di .env menjadi 127.0.0.1 (atau hapus barisnya), lalu jalankan menu r (Start/restart)." \
+        "INTERNAL_BIND juga dipakai postgres, redis, minio, dan ext-serv: semuanya ikut kembali hanya di localhost."
+    elif [[ "$p_cmp" != ya ]]; then
+      _csw_saran "Perbarui docker-compose.yml di folder installer (online: git pull; offline: dari bundel installer terbaru), lalu jalankan menu 4 (Deploy server)."
+    else
+      _csw_saran "Container pycsw masih memakai pengaturan port lama: buat ulang agar mengikuti docker-compose.yml." \
+        "$ket_pycsw" "docker compose up -d --no-deps --force-recreate pycsw"
+    fi
   elif [[ -n "$lokal" ]]; then
     ok "Port pycsw hanya di localhost (${lokal% })."
   else
@@ -4904,7 +4975,7 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
   # ── 3. Izin tulis di konfigurasi pycsw yang aktif ──────────────────────
   echo -e "
   ${W}3. Izin tulis pycsw (konfigurasi aktif)${NC}"
-  local mgr trans ips ip luar="" bintang=false
+  local mgr trans ips hasil_ips
   mgr="$(docker compose exec -T pycsw sh -c 'f="${PYCSW_CONFIG:-/etc/pycsw/pycsw.cfg}"; sed -n "/^\[manager\]/,/^\[/p" "$f"' </dev/null 2>/dev/null | tr -d '\r' || true)"
   trans="$(sed -n 's/^[[:space:]]*transactions[[:space:]]*=[[:space:]]*//p' <<< "$mgr" | head -1 || true)"
   ips="$(sed -n 's/^[[:space:]]*allowed_ips[[:space:]]*=[[:space:]]*//p' <<< "$mgr" | head -1 || true)"
@@ -4914,27 +4985,63 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
   elif [[ "${trans,,}" != "true" ]]; then
     warn "Fitur tulis pycsw MATI (transactions=${trans:-kosong}): aman dari luar, tetapi aplikasi"
     echo -e "     ${DIM}juga tidak bisa mengisi katalog CSW (tombol Sync ke pycsw gagal). Biasanya akibat${NC}"
-    echo -e "     ${DIM}konfigurasi diubah manual; menu 4 (Deploy server) mengembalikan konfigurasi bawaan.${NC}"
+    echo -e "     ${DIM}config/pycsw/pycsw.cfg.tpl diubah manual (mis. lewat skrip amankan_csw.sh).${NC}"
     catatan=$((catatan + 1))
+    _csw_saran "Kembalikan transactions=true di config/pycsw/pycsw.cfg.tpl (atau ambil berkas aslinya dari installer), lalu buat ulang pycsw." \
+      "$ket_pycsw" "docker compose up -d --no-deps --force-recreate pycsw"
   elif [[ -z "$ips" ]]; then
     warn "allowed_ips kosong: semua alamat ditolak, termasuk aplikasi (katalog CSW tidak terisi)."
+    echo -e "     ${DIM}Biasanya akibat config/pycsw/pycsw.cfg.tpl diubah manual.${NC}"
     catatan=$((catatan + 1))
+    _csw_saran "Kembalikan baris allowed_ips=\${PYCSW_ALLOWED_IPS} di config/pycsw/pycsw.cfg.tpl (atau ambil berkas aslinya dari installer), lalu buat ulang pycsw." \
+      "$ket_pycsw" "docker compose up -d --no-deps --force-recreate pycsw"
   else
-    local daftar_ip=()
-    IFS=',' read -ra daftar_ip <<< "$ips"
-    for ip in "${daftar_ip[@]}"; do
-      [[ -z "$ip" ]] && continue
-      if [[ "$ip" == "*" || "$ip" == "*.*.*.*" || "$ip" == "0.0.0.0/0" ]]; then bintang=true
-      elif ! _csw_ip_internal "$ip"; then luar+="${ip} "; fi
-    done
-    if [[ "$bintang" == true ]]; then
-      err "allowed_ips mengizinkan SEMUA alamat menulis ke katalog (${ips})."
-      temuan=$((temuan + 1)); celah=1
-    elif [[ -n "$luar" ]]; then
-      warn "allowed_ips mengizinkan alamat di luar jaringan internal: ${luar% }. Pastikan memang disengaja."
-      catatan=$((catatan + 1))
-    else
+    hasil_ips="$(_csw_nilai_ips "$ips")"
+    if [[ -z "$hasil_ips" ]]; then
       ok "Hanya jaringan internal yang boleh menulis (${ips})."
+    else
+      if [[ "$hasil_ips" == bintang ]]; then
+        err "allowed_ips mengizinkan SEMUA alamat menulis ke katalog (${ips})."
+        temuan=$((temuan + 1))
+      else
+        warn "allowed_ips mengizinkan alamat di luar jaringan internal: ${hasil_ips#luar }. Pastikan memang disengaja."
+        catatan=$((catatan + 1))
+      fi
+      local e_env e_ctr e_tpl=tidak e_cmp=tidak sebab
+      e_env="$(_csw_env_nilai PYCSW_ALLOWED_IPS)"
+      e_ctr="$(docker compose exec -T pycsw printenv PYCSW_ALLOWED_IPS </dev/null 2>/dev/null | tr -d '\r' || true)"
+      grep -qF 'allowed_ips=${PYCSW_ALLOWED_IPS}' config/pycsw/pycsw.cfg.tpl 2>/dev/null \
+        && grep -qF 'PYCSW_ALLOWED_IPS' config/pycsw/start.sh 2>/dev/null && e_tpl=ya
+      grep -qF 'PYCSW_ALLOWED_IPS' docker-compose.yml 2>/dev/null && e_cmp=ya
+      echo -e "     ${DIM}Asal nilai (bawaan: jaringan internal 127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16):${NC}"
+      echo -e "     ${DIM}  .env PYCSW_ALLOWED_IPS : ${e_env:-(tidak diisi, ikut bawaan)}${NC}"
+      if [[ "$e_cmp" == ya ]]; then
+        echo -e "     ${DIM}  docker-compose.yml     : meneruskan PYCSW_ALLOWED_IPS ke pycsw${NC}"
+      else
+        echo -e "     ${DIM}  docker-compose.yml     : versi lama (tanpa PYCSW_ALLOWED_IPS)${NC}"
+      fi
+      if [[ "$e_tpl" == ya ]]; then
+        echo -e "     ${DIM}  config/pycsw           : memakai PYCSW_ALLOWED_IPS${NC}"
+      else
+        echo -e "     ${DIM}  config/pycsw           : versi lama (allowed_ips ditulis tetap di berkas)${NC}"
+      fi
+      echo -e "     ${DIM}  container pycsw        : ${e_ctr:-(tanpa PYCSW_ALLOWED_IPS)}${NC}"
+      sebab="$(_csw_sebab_ips "$e_env" "$e_tpl" "$e_cmp")"
+      local teks cmd="docker compose up -d --no-deps --force-recreate pycsw"
+      case "$sebab" in
+        env)
+          teks="hapus baris PYCSW_ALLOWED_IPS di .env (bawaan sudah jaringan internal), lalu buat ulang pycsw."
+          cmd="docker compose up -d --no-deps pycsw" ;;
+        templat)
+          teks="perbarui folder config/pycsw/ di folder installer (online: git pull; offline: salin folder config/ dari bundel installer terbaru), lalu buat ulang pycsw." ;;
+        compose)
+          teks="perbarui docker-compose.yml di folder installer (online: git pull; offline: dari bundel installer terbaru), lalu buat ulang pycsw."
+          cmd="docker compose up -d --no-deps pycsw" ;;
+        *)
+          teks="container pycsw dibuat sebelum berkas installer diperbarui: buat ulang agar membaca pengaturan terbaru." ;;
+      esac
+      if [[ "$hasil_ips" == bintang ]]; then teks="${teks^}"; else teks="Bila tidak disengaja: ${teks}"; fi
+      _csw_saran "$teks" "$ket_pycsw" "$cmd"
     fi
   fi
 
@@ -4999,10 +5106,15 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
     if (( temuan > 0 )); then err "${temuan} temuan keamanan."; fi
     if (( catatan > 0 )); then warn "${catatan} hal perlu ditinjau."; fi
     echo ""
-    if (( celah > 0 )); then
-      echo -e "  ${C}→${NC} Perbarui aplikasi ke ${saran_versi} lewat menu 4 (Deploy server)."
-      echo -e "    ${DIM}Pembaruan menutup celah ini tanpa mematikan fitur tulis yang dibutuhkan aplikasi.${NC}"
-    fi
+    local i cmd_tercetak="|"
+    for i in "${!saran_teks[@]}"; do
+      echo -e "  ${C}→${NC} ${saran_teks[$i]}"
+      [[ -n "${saran_ket[$i]}" ]] && echo -e "    ${DIM}${saran_ket[$i]}${NC}"
+      if [[ -n "${saran_cmd[$i]}" && "$cmd_tercetak" != *"|${saran_cmd[$i]}|"* ]]; then
+        echo -e "      ${C}${saran_cmd[$i]}${NC}"
+        cmd_tercetak+="${saran_cmd[$i]}|"
+      fi
+    done
     if (( rapikan > 0 )); then
       if (( celah > 0 )); then
         echo -e "  ${C}→${NC} Setelah celah tertutup: login Admin > Pengaturan CSW > tombol \"Sync ke pycsw\"."
@@ -5012,6 +5124,7 @@ ${W}  Cek keamanan CSW (pycsw)${NC}"
       fi
       echo -e "    ${DIM}Metadata terbit dilengkapi; record yang bukan metadata terbit dihapus otomatis.${NC}"
     fi
+    (( ${#saran_teks[@]} > 0 )) && echo -e "  ${C}→${NC} Setelah perbaikan, jalankan menu k lagi untuk memastikan."
   fi
   echo -e "  ${DIM}Jangan matikan transactions di pycsw (mis. lewat skrip amankan_csw.sh):${NC}"
   echo -e "  ${DIM}katalog CSW aplikasi berhenti diperbarui.${NC}"
