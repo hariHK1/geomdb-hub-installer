@@ -505,6 +505,8 @@ jadi hanya 80/443 yang terjangkau dari luar meskipun firewall belum dipasang (Do
 Mode tanpa Nginx (`USE_NGINX=false`) membuka port aplikasi ke jaringan (`APP_BIND=0.0.0.0`, diisi otomatis oleh `deploy.sh`).
 Akses jarak jauh ke layanan internal, misalnya MinIO console: `ssh -L 9001:127.0.0.1:9001 user@server`, lalu buka `http://localhost:9001`.
 
+**Cek keamanan CSW (`deploy.sh` menu k, hanya membaca).** Memeriksa apakah fitur tulis pycsw (CSW-T: tambah, ubah, hapus record katalog) bisa dipakai dari luar: penyaring endpoint publik `/csw`, port pycsw di host, `allowed_ips` di konfigurasi pycsw yang aktif, dan record di pycsw yang bukan metadata terbit aplikasi (sisa sinkron atau titipan pihak luar). Tidak ada konfigurasi, container, atau data yang diubah. Celah ditutup dengan memperbarui aplikasi ke v1.1.37 atau lebih baru (menu 4); record asing dibersihkan lewat Pengaturan CSW > **Sync ke pycsw** (Admin). Jangan mematikan `transactions` di pycsw: aplikasi memakainya untuk mengisi katalog CSW.
+
 ---
 
 ## Deploy (Production)

@@ -156,6 +156,14 @@ cd geomdb-hub-vNEW
 bash deploy.sh
 ```
 
+### Setelah update dari versi lama
+
+Sebelum v1.1.37 fitur tulis katalog CSW (pycsw) terbuka ke internet: siapa pun bisa menambah,
+mengubah, dan menghapus record di katalog CSW. Update menutup celah itu, tetapi record yang sempat
+ditanam pihak luar tetap tersimpan. Jalankan `bash deploy.sh` → menu `k` (Cek keamanan CSW, hanya
+membaca). Bila ada record yang bukan metadata terbit, login sebagai Admin → **Pengaturan CSW** →
+**Sync ke pycsw**: metadata terbit dilengkapi dan record lain dihapus.
+
 ---
 
 ## Setelah Install
@@ -164,6 +172,7 @@ bash deploy.sh
 2. Login dengan email dan password admin yang dikonfigurasi saat setup
 3. Masuk ke **Pengaturan Org.** untuk mengonfigurasi SMTP, OTP, mode QC/QE
 4. Buat akun Walidata, Pemeriksa, Produsen
+5. Jalankan `bash deploy.sh` → menu `k` (Cek keamanan CSW, hanya membaca): semua pemeriksaan harus bertanda ✓
 
 Lihat [README.md](README.md) untuk dokumentasi lengkap alur bisnis dan fitur.
 Prosedur penanganan insiden (runbook) diberikan terpisah kepada operator.
