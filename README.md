@@ -473,12 +473,13 @@ Setiap perubahan status memicu notifikasi:
 | Certbot                 | Let's Encrypt otomatis, atau sertifikat komersial                |
 | ext-serv                | Microservice internal: email (SMTP) + WhatsApp (whatsapp-web.js) |
 | GeoServer 3.0 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver`, lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
+| Editor Peta (opsional) | Penyuntingan data vektor Produk Data oleh Produsen, ikut GeoServer bawaan, lihat [Editor Peta](#editor-peta-produk-data-ikut-geoserver-bawaan) |
 | LibreTranslate (opsional) | Terjemahan mesin isi halaman English, profile compose `terjemah`, lihat [Terjemahan Mesin](#terjemahan-mesin-isi-halaman-english-opsional) |
 
 ### GeoServer Bawaan (opsional)
 
 Server peta milik geomdb-hub sendiri, agar geomdb-hub bisa menjadi geoportal penuh (metadata +
-layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Paket Data**, diterbitkan sebagai layer di workspace
+layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Produk Data**, diterbitkan sebagai layer di workspace
 `geomdb`, dan baru terbuka untuk publik setelah metadatanya terbit.
 
 | Bagian | Keterangan |
@@ -489,11 +490,51 @@ layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Paket 
 | Akses publik | Hanya layanan OWS lewat nginx: `/geoserver/ows`, `/wms`, `/wfs`, `/wcs`, `/wmts`, per-workspace/per-layer, `gwc/service`. REST (`/geoserver/rest`) dan UI admin (`/geoserver/web`) **tertutup**. |
 | Layer | Workspace data geomdb-hub **tertutup untuk publik** (`geomdb.*.r=ADMIN`). Layer data unggahan dibuka otomatis (`geomdb.<layer>.r=*`) selama metadata paketnya **PUBLISHED**, dan ditutup lagi bila metadata disembunyikan (PRIVATE), ditarik untuk revisi, atau dihapus: diselaraskan setiap kali status terbit berubah (sinkron CSW) dan tiap 5 menit. Aturan akses per layer di workspace `geomdb` dikelola aplikasi: aturan manual di workspace ini akan dihapus. Sebelum terbit, pratinjau di aplikasi (Tahap 1, Daftar Metadata, tab Preview Map) lewat proxy berlogin. |
 | UI web admin | `ssh -L 8600:127.0.0.1:8600 user@server`, lalu buka `http://localhost:8600/geoserver/web` (user `admin`, password `GEOSERVER_ADMIN_PASSWORD`). Password dipasang ulang dari `.env` setiap container start. |
-| Pengolah data spasial | Container `pengolah` (image `…/geomdb-hub-installer/pengolah`, GDAL + API internal, `docker/pengolah`) ikut aktif bersama GeoServer: memeriksa berkas unggahan Paket Data (Shapefile .zip, GeoPackage, GeoJSON) dan mengimpornya ke `geomdb_geodata` dengan role penulis `geomdb_pengolah` (bukan superuser; tabelnya otomatis terbaca role GeoServer). Tanpa port host: hanya dipanggil app dengan `PENGOLAH_API_KEY`. Berkas dibaca dari volume `unggahan_geodata`. |
-| Unggah data (Paket Data) | Tahap 1 punya pilihan sumber ketiga **Unggah data** (muncul bila GeoServer bawaan + pengolah aktif): Shapefile .zip, GeoPackage, atau GeoJSON hingga `UNGGAH_VEKTOR_MAKS_MB` (bawaan 500 MB), dikirim per potongan 8 MB dan dilanjutkan bila putus. Pengolah memeriksa isinya (layer, geometri, jumlah fitur, EPSG); berkas berisi beberapa layer → pilih satu. Impor berjalan bergiliran (antrean `geodata`), lalu tabel diterbitkan sebagai layer di workspace `geomdb`, **tertutup** sampai metadatanya terbit: dan dibaca seperti layanan biasa (WFS + pratinjau WMS). Pratinjau di aplikasi lewat proxy berlogin `/api/paket/[id]/peta` (hanya layer paket itu). Sumber diganti, dihapus, atau paket dihapus → tabel & layer lamanya ikut dihapus. |
+| Pengolah data spasial | Container `pengolah` (image `…/geomdb-hub-installer/pengolah`, GDAL + API internal, `docker/pengolah`) ikut aktif bersama GeoServer: memeriksa berkas unggahan Produk Data (Shapefile .zip, GeoPackage, GeoJSON) dan mengimpornya ke `geomdb_geodata` dengan role penulis `geomdb_pengolah` (bukan superuser; tabelnya otomatis terbaca role GeoServer). Tanpa port host: hanya dipanggil app dengan `PENGOLAH_API_KEY`. Berkas dibaca dari volume `unggahan_geodata`. |
+| Unggah data (Produk Data) | Tahap 1 punya pilihan sumber ketiga **Unggah data** (muncul bila GeoServer bawaan + pengolah aktif tetapi [Editor Peta](#editor-peta-produk-data-ikut-geoserver-bawaan) tidak; menu **g** menyalakan Editor Peta sekaligus, sehingga pada instalasi biasa pilihan ini diganti **Editor peta**): Shapefile .zip, GeoPackage, atau GeoJSON hingga `UNGGAH_VEKTOR_MAKS_MB` (bawaan 500 MB), dikirim per potongan 8 MB dan dilanjutkan bila putus. Pengolah memeriksa isinya (layer, geometri, jumlah fitur, EPSG); berkas berisi beberapa layer → pilih satu. Impor berjalan bergiliran (antrean `geodata`), lalu tabel diterbitkan sebagai layer di workspace `geomdb`, **tertutup** sampai metadatanya terbit: dan dibaca seperti layanan biasa (WFS + pratinjau WMS). Pratinjau di aplikasi lewat proxy berlogin `/api/paket/[id]/peta` (hanya layer produk data itu). Sumber diganti, dihapus, atau produk data dihapus → tabel & layer lamanya ikut dihapus. Aplikasi dimulai ulang di tengah impor → sesi kembali ke pilihan layer (berkas tetap, cukup tekan Impor lagi); tabel/raster/layer unggahan yang tidak dipakai produk data mana pun dibersihkan otomatis tiap 5 menit (hanya nama buatan aplikasi, dan tidak selama pengolah sedang mengimpor). |
 | Unggah raster | Bila `UNGGAH_RASTER_ENABLED=true` (bawaan **mati**), Tahap 1 juga menerima GeoTIFF (.tif) hingga `UNGGAH_RASTER_MAKS_MB` (bawaan 2048 MB). Pengolah memeriksa ukuran, band, tipe data & EPSG (raster yang setelah dibuka melebihi `UNGGAH_RASTER_PIKSEL_MAKS_GB`, bawaan 16 GB, ditolak), lalu mengubahnya menjadi Cloud Optimized GeoTIFF di volume `raster_geodata` (dibaca GeoServer hanya-baca) dan menerbitkannya sebagai coverage: dibaca sebagai WCS + pratinjau WMS, tertutup sampai metadata terbit. Ruang disk diperiksa sebelum konversi. |
 | Spesifikasi | Menu **g** memeriksa RAM & disk sebelum mengaktifkan: ditolak di bawah 4 GB RAM / 5 GB disk kosong, minta konfirmasi di bawah 6 GB / 20 GB; `GEOSERVER_JAVA_OPTS` diisi sesuai RAM bila belum diatur sendiri. |
-| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,65 GB, GeoServer + pengolah): letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
+| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (GeoServer, pengolah, dan editor peta): letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
+
+### Editor Peta Produk Data (ikut GeoServer bawaan)
+
+Editor peta layar penuh untuk menyiapkan data vektor Produk Data langsung di aplikasi. Editor ini menggantikan
+pilihan **Unggah data** di Tahap 1. Produsen dari organisasi pemilik Produk Data (juga Admin) membuat layer atau
+membuka data, menyuntingnya, lalu menekan **Simpan ke Produk Data**. Layer kemudian diterbitkan di GeoServer bawaan
+beserta gayanya, dan tetap tertutup untuk publik sampai metadatanya terbit. Selama belum disimpan, data hanya ada di
+ruang kerja editor dan belum menjadi Produk Data.
+
+**Yang bisa dilakukan Produsen**
+
+| Kelompok | Isi |
+| -------- | --- |
+| Membuka data | Shapefile (.zip), GeoPackage, dan GeoJSON hingga `UNGGAH_VEKTOR_MAKS_MB`; Excel (.xlsx) atau CSV, menjadi titik bila berkoordinat atau tabel untuk join bila tidak; layer WFS atau ArcGIS REST dari Server Geospasial terdaftar, katalog CSW, atau URL langsung (maks. 500.000 fitur, dengan gambar mini dan skala layanan). GeoTIFF dibuka di peramban sebagai latar dan tidak diunggah. |
+| Layer baru | Layer kosong, atau layer berdasarkan unsur **KUGI**: kolom, tipe, domain, dan isian otomatis (OBJECTID, FCODE, SRS_ID) mengikuti katalog. |
+| Sunting | Digitasi titik, garis, dan poligon; ubah verteks, pindah, snap, hapus; form dan tabel atribut (domain KUGI tampil sebagai pilihan); tambah, ganti nama, atau hapus kolom; urungkan/ulangi (Ctrl+Z / Ctrl+Y). Perubahan baru masuk ke database setelah **Simpan suntingan**. |
+| Seleksi | Menurut kotak, atribut (operator sesuai tipe kolom), atau lokasi terhadap layer lain (berpotongan, di dalam, dalam jarak, dan lain-lain). Pilihan bisa dibalik atau dijadikan layer baru. |
+| Join | Tabel Excel/CSV digabung ke layer dengan kunci yang dipilih pengguna (editor mengusulkan pasangan kunci). Hasilnya layer baru. |
+| Geoproses | 48 alat dalam lima kelompok: geoproses (penyangga, potong, selisih, irisan, ...), geometri, analisis, pembuatan, dan topologi. Dijalankan di server (PostGIS); hasilnya layer baru. |
+| Validasi topologi | 17 aturan, antara lain geometri tidak valid, fitur ganda, potong diri, tumpang tindih, celah, ujung menjuntai, dan aturan terhadap layer lain. Kesalahan ditandai merah di peta; fiturnya bisa dipilih lalu diperbaiki dengan alat topologi. |
+| Standardisasi KUGI | Layer diubah ke skema unsur KUGI resmi (urutan kolom, kode domain, isian otomatis); nilai yang tidak sah dilaporkan. Katalog: KUGI versi 5.1.2026, Badan Informasi Geospasial, tersimpan di dalam image sehingga tidak butuh internet. |
+| Gaya | Simbol tunggal, kategori, bertingkat (interval sama, kuantil, Jenks), dan label. Gaya ikut diterbitkan ke GeoServer sebagai SLD. |
+| Simpan | **Simpan sebagai draf** untuk dilanjutkan nanti, atau **Simpan ke Produk Data** untuk satu layer. Keduanya lewat jendela konfirmasi; sebelum menyimpan ke Produk Data, geometri diperiksa cepat. Sumber layanan Produk Data yang lama diganti. |
+| Revisi data terbit | Setelah permintaan revisi metadata disetujui Walidata, kartu **Revisi data** di halaman Produk Data membuka data terbit di editor. **Simpan revisi** mengganti isi tabel terbit (nama layer dan tautan di metadata tetap) dan mencatatnya sebagai langkah proses metadata. |
+
+**Untuk pengelola server**
+
+| Bagian | Keterangan |
+| ------ | ---------- |
+| Aktif/nonaktif | Tidak ada saklar terpisah: Editor Peta ikut GeoServer bawaan (`deploy.sh` menu **g**). Container `editor-peta` berjalan bersama `geoserver` dan `pengolah` (profile compose `geoserver`), dan `EDITOR_PETA_API_KEY` dibuat otomatis bila belum ada (juga oleh menu **4** saat memperbarui instalasi lama). Editor aktif bila pengolah aktif dan kunci terisi; bila tidak, Tahap 1 kembali menampilkan **Unggah data**. |
+| Image | `ghcr.io/harihk1/geomdb-hub-installer/editor-peta` (folder `docker/editor-peta`): Python FastAPI di atas GDAL 3.13.3 (base sama dengan pengolah), katalog KUGI di dalam image. Tag image = `VERSI` di `editor_peta/__init__.py`; dibangun dan diuji (`docker/editor-peta/uji.sh`) oleh `build-infra.yml`. |
+| Akses | Tanpa port host. Peramban hanya berhubungan dengan app (`/api/editor/...`), yang memeriksa sesi dan hak atas Produk Data di setiap permintaan, lalu memanggil `editor-peta` di jaringan Docker dengan `EDITOR_PETA_API_KEY`. Container read-only, `cap_drop: ALL`, `no-new-privileges`; volume unggahan dipasang hanya-baca. |
+| Data | Layer kerja disimpan di schema `editor_kerja` database `geomdb_geodata` (tabel `k_<acak>`) dan **tidak terbaca GeoServer**. Role penulisnya sama dengan pengolah (`geomdb_pengolah`). **Simpan ke Produk Data** menyalin layer ke schema data GeoServer (`GEODATA_DB_SCHEMA`, bawaan `public`), lalu menerbitkan layer dan gayanya. Pekerjaan berat (impor, join, KUGI, geoproses, simpan) berjalan lewat antrean BullMQ `editor-peta` di container app, dua job sekaligus. |
+| Draf dan sesi | Proyek yang baru dibuka berstatus *sesi sementara* dan dibuang setelah `EDITOR_SESI_JAM` jam tidak dibuka. *Draf* dibatasi `EDITOR_DRAF_MAKS` per pengguna dan dibuang setelah `EDITOR_DRAF_HARI` hari tidak dibuka. Perawatan berkala (2 menit setelah app start, lalu tiap 15 menit) membuang proyek kedaluwarsa dan tabel kerja yatim; proyek yang sedang disimpan dilewati. |
+| Batas (`.env`) | `EDITOR_DRAF_MAKS` (bawaan 5), `EDITOR_DRAF_HARI` (60), `EDITOR_SESI_JAM` (24), `EDITOR_LAYER_MAKS` (20 layer per proyek), `EDITOR_BATAS_DETIK` (3600, untuk satu impor atau penyimpanan). Ukuran berkas memakai `UNGGAH_VEKTOR_MAKS_MB`, sama dengan Unggah data. |
+| nginx | Ubin vektor dan muat fitur (`/api/editor/<proyek>/ubin/...`, `.../layer/<layer>/fitur`) memakai zona `ubin`, bukan zona `api` (60/menit), dan tidak di-cache. Simpan suntingan, ubah kolom, seleksi, dan validasi diberi batas waktu 620 detik dan badan permintaan hingga 40 MB. Sudah termasuk di `config/nginx/conf.d/geomdb-ssl.conf`. |
+| Sumber daya | Saat diam ±30 MB RAM. Geoproses dan validasi dikerjakan PostgreSQL (container `postgres`), jadi beban CPU dan RAM terbesar ada di sana. |
+| Instalasi offline | Image ikut aset rilis `geomdb-hub-vX.Y.Z-geoserver.tar.gz` bersama GeoServer dan pengolah. |
+| Belum tersedia | Unduh hasil (bolak-balik ke QGIS/ArcGIS) masih dikembangkan. Raster hanya tampil sebagai latar dan belum bisa disunting; bila `UNGGAH_RASTER_ENABLED=true`, GeoTIFF tetap bisa diterbitkan tanpa penyuntingan lewat bagian *Terbitkan raster GeoTIFF* di panel Editor peta Tahap 1. Antarmuka editor belum dwibahasa: halaman `/en` tetap menampilkan editor berbahasa Indonesia. |
+| Gangguan | Periksa `docker compose ps editor-peta` (harus *healthy*) dan `docker compose logs --tail 100 editor-peta`. Prosedur lengkap ada di runbook operator (bagian Editor Peta). |
 
 ### Terjemahan Mesin Isi Halaman English (opsional)
 
