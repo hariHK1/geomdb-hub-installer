@@ -245,6 +245,61 @@ services:
       postgres:
         condition: service_healthy
 
+  # ─── Editor Peta (opsional, ikut profile "geoserver") ───────────────────────
+  # Python FastAPI di atas GDAL & PostGIS (docker/editor-peta): layer kerja Produsen di schema editor_kerja
+  # (tidak terbaca GeoServer), ubin MVT, tabel atribut, lalu "Simpan ke Produk Data" menyalin ke schema data.
+  # Role penulis sama dengan pengolah. Tanpa port host: hanya app yang memanggilnya (EDITOR_PETA_API_KEY).
+  editor-peta:
+    image: ghcr.io/harihk1/geomdb-hub-installer/editor-peta:0.7.0
+    container_name: geomdb_editor_peta
+    profiles: ["geoserver"]
+    restart: unless-stopped
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      # Sengaja ":-", lihat catatan GEOSERVER_ADMIN_PASSWORD; deploy.sh membuatnya sebelum profile aktif.
+      EDITOR_PETA_API_KEY: ${EDITOR_PETA_API_KEY:-}
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${GEODATA_DB_NAME:-geomdb_geodata}
+      PGUSER: ${GEODATA_TULIS_USER:-geomdb_pengolah}
+      PGPASSWORD: ${GEODATA_TULIS_PASSWORD:-}
+      GEODATA_DB_SCHEMA: ${GEODATA_DB_SCHEMA:-public}
+      EDITOR_SKEMA_KERJA: ${EDITOR_SKEMA_KERJA:-editor_kerja}
+      EDITOR_BATAS_DETIK: ${EDITOR_BATAS_DETIK:-3600}
+    volumes:
+      - unggahan_geodata:/data/unggahan:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ─── Terjemahan mesin isi halaman English (opsional, profile "terjemah") ─────
+  # LibreTranslate dengan model id<->en di dalam image (docker/libretranslate): judul & abstrak katalog, teks
+  # beranda, Panduan, FAQ, Standar di /en. Teks antarmuka tidak memakainya (kamus di kode). Hanya app yang
+  # memanggilnya (LIBRETRANSLATE_URL di .env, diisi deploy.sh menu "l"); hasil di-cache Redis 30 hari.
+  # Butuh ±1 GB RAM (bertambah per worker LIBRETRANSLATE_THREADS). Port host hanya INTERNAL_BIND (SSH tunnel).
+  libretranslate:
+    image: ghcr.io/harihk1/geomdb-hub-installer/libretranslate:v1.10.0
+    container_name: geomdb_libretranslate
+    profiles: ["terjemah"]
+    restart: unless-stopped
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    environment:
+      LT_THREADS: ${LIBRETRANSLATE_THREADS:-2}
+    mem_limit: ${LIBRETRANSLATE_MEM_LIMIT:-2g}
+    ports:
+      - "${INTERNAL_BIND:-127.0.0.1}:${PORT_LIBRETRANSLATE:-8650}:5000"
+
   # ─── DB Migrator (runs once, then exits) ────────────────────────────────────
   # Image prebuilt: di-pull dari registry atau di-load dari tarball offline.
   migrate:
@@ -347,6 +402,10 @@ services:
       GEOSERVER_INTERNAL_URL: "http://geoserver:8080/geoserver"
       # Pengolah data spasial (ikut profile geoserver): kunci PENGOLAH_API_KEY dari .env (env_file).
       PENGOLAH_URL: "http://pengolah:8070"
+      # Editor Peta (ikut profile geoserver): kunci EDITOR_PETA_API_KEY dari .env (env_file).
+      EDITOR_PETA_URL: "http://editor-peta:8075"
+      # Terjemahan mesin isi halaman English (profile terjemah): LIBRETRANSLATE_URL dari .env (env_file),
+      # kosong = fitur nonaktif (halaman /en menampilkan isi Indonesia apa adanya).
     depends_on:
       postgres:
         condition: service_healthy

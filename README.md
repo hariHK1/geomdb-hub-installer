@@ -473,6 +473,7 @@ Setiap perubahan status memicu notifikasi:
 | Certbot                 | Let's Encrypt otomatis, atau sertifikat komersial                |
 | ext-serv                | Microservice internal: email (SMTP) + WhatsApp (whatsapp-web.js) |
 | GeoServer 3.0 (opsional) | Server peta bawaan (WMS/WFS/WCS/WMTS), profile compose `geoserver`, lihat [GeoServer Bawaan](#geoserver-bawaan-opsional) |
+| LibreTranslate (opsional) | Terjemahan mesin isi halaman English, profile compose `terjemah`, lihat [Terjemahan Mesin](#terjemahan-mesin-isi-halaman-english-opsional) |
 
 ### GeoServer Bawaan (opsional)
 
@@ -493,6 +494,22 @@ layanan peta). Data vektor (dan raster, bila diaktifkan) diunggah lewat **Paket 
 | Unggah raster | Bila `UNGGAH_RASTER_ENABLED=true` (bawaan **mati**), Tahap 1 juga menerima GeoTIFF (.tif) hingga `UNGGAH_RASTER_MAKS_MB` (bawaan 2048 MB). Pengolah memeriksa ukuran, band, tipe data & EPSG (raster yang setelah dibuka melebihi `UNGGAH_RASTER_PIKSEL_MAKS_GB`, bawaan 16 GB, ditolak), lalu mengubahnya menjadi Cloud Optimized GeoTIFF di volume `raster_geodata` (dibaca GeoServer hanya-baca) dan menerbitkannya sebagai coverage: dibaca sebagai WCS + pratinjau WMS, tertutup sampai metadata terbit. Ruang disk diperiksa sebelum konversi. |
 | Spesifikasi | Menu **g** memeriksa RAM & disk sebelum mengaktifkan: ditolak di bawah 4 GB RAM / 5 GB disk kosong, minta konfirmasi di bawah 6 GB / 20 GB; `GEOSERVER_JAVA_OPTS` diisi sesuai RAM bila belum diatur sendiri. |
 | Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-geoserver.tar.gz` (±0,65 GB, GeoServer + pengolah): letakkan di folder installer; `deploy.sh` memuatnya bila GeoServer aktif. |
+
+### Terjemahan Mesin Isi Halaman English (opsional)
+
+Teks antarmuka sudah dwibahasa tanpa layanan apa pun (kamus di kode, `src/lib/i18n`, URL berawalan `/en`).
+Layanan ini khusus **isi** yang ditulis pengguna: judul & abstrak katalog, teks beranda, Panduan,
+Dokumentasi API, FAQ, Standar, yang di halaman `/en` diterjemahkan mesin dari bahasa Indonesia dan diberi
+penanda "Machine-translated".
+
+| Bagian | Keterangan |
+| ------ | ---------- |
+| Aktif/nonaktif | `deploy.sh` menu **l**: mengisi `TERJEMAH_ENABLED`, `LIBRETRANSLATE_URL=http://libretranslate:5000` dan `COMPOSE_PROFILES=terjemah`, menjalankan container `libretranslate`, menunggu sampai terjemahan sungguhan berhasil, lalu memuat ulang app. Nonaktif → container dihapus, halaman `/en` menampilkan isi Indonesia apa adanya. |
+| Image | `ghcr.io/harihk1/geomdb-hub-installer/libretranslate` (folder `docker/libretranslate`): LibreTranslate dengan model Argos **id↔en di dalam image**, tanpa unduhan saat start (diuji `--network none`), tanpa UI web, ikut `build-infra.yml`. |
+| Akses | Hanya app (jaringan Docker); port host `PORT_LIBRETRANSLATE` (bawaan 8650) terikat `INTERNAL_BIND` untuk SSH tunnel. Tidak lewat nginx. |
+| Kinerja | ±1 GB RAM (bertambah per worker `LIBRETRANSLATE_THREADS`, bawaan 2; batas `LIBRETRANSLATE_MEM_LIMIT` 2g). Teks baru butuh beberapa detik CPU (halaman Panduan panjang ±20 detik saat pertama), lalu di-cache Redis 30 hari. Halaman tampil Indonesia dulu, lalu berganti sekaligus setelah terjemahan tiba. |
+| Server LibreTranslate lain | Biarkan `TERJEMAH_ENABLED=false`, isi `LIBRETRANSLATE_URL` (+ `LIBRETRANSLATE_API_KEY` bila perlu). |
+| Instalasi offline | Aset rilis terpisah `geomdb-hub-vX.Y.Z-terjemah.tar.gz` (image + model): letakkan di folder installer; `deploy.sh` memuatnya bila terjemahan aktif. |
 
 ---
 

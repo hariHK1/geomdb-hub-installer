@@ -237,7 +237,7 @@ _ensure_infra_images() {
   # dulu bila salah satu image-nya belum ada, sebelum mencari bundle infra biasa.
   local gs_img gs_tar gs_perlu=0
   if _gs_enabled; then
-    for gs_img in "$(_compose_image geoserver)" "$(_compose_image pengolah)"; do
+    for gs_img in "$(_compose_image geoserver)" "$(_compose_image pengolah)" "$(_compose_image editor-peta)"; do
       [[ " ${missing[*]} " == *" ${gs_img} "* ]] && gs_perlu=1
     done
   fi
@@ -247,6 +247,20 @@ _ensure_infra_images() {
       info "Memuat image GeoServer dari ${gs_tar} (bisa beberapa menit)..."
       docker load < "$gs_tar"
       mapfile -t missing < <(_image_hilang "${infra_images[@]}")
+    fi
+  fi
+
+  # Terjemahan mesin (LibreTranslate) juga punya bundle rilis sendiri (geomdb-hub-vX.Y.Z-terjemah.tar.gz).
+  local lt_img lt_tar
+  if _lt_enabled; then
+    lt_img="$(_compose_image libretranslate)"
+    if [[ " ${missing[*]} " == *" ${lt_img} "* ]]; then
+      lt_tar="$(ls geomdb-hub-*-terjemah.tar.gz 2>/dev/null | sort -rV | head -1)"
+      if [[ -n "$lt_tar" ]]; then
+        info "Memuat image LibreTranslate dari ${lt_tar} (bisa beberapa menit)..."
+        docker load < "$lt_tar"
+        mapfile -t missing < <(_image_hilang "${infra_images[@]}")
+      fi
     fi
   fi
 
@@ -818,13 +832,15 @@ _gs_enabled() {
 # Layanan infra yang di-pull/dijalankan deploy: GeoServer & pengolah data spasial ikut bila diaktifkan.
 _infra_services() {
   local s="postgres redis minio pycsw"
-  _gs_enabled && s+=" geoserver pengolah"
+  _gs_enabled && s+=" geoserver pengolah editor-peta"
+  _lt_enabled && s+=" libretranslate"
   echo "$s"
 }
 
 # Selaraskan .env dengan GEOSERVER_ENABLED (dipanggil sebelum container dijalankan):
 #   aktif    → rahasia dibuat bila belum ada (GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD,
-#              GEODATA_TULIS_PASSWORD role penulis pengolah, PENGOLAH_API_KEY),
+#              GEODATA_TULIS_PASSWORD role penulis pengolah & editor peta, PENGOLAH_API_KEY,
+#              EDITOR_PETA_API_KEY),
 #              GEOSERVER_PUBLIC_URL diturunkan dari origin NEXT_PUBLIC_APP_URL bila kosong,
 #              "geoserver" ditambahkan ke COMPOSE_PROFILES.
 #   nonaktif → "geoserver" dicabut dari COMPOSE_PROFILES (container dihapus oleh
@@ -844,6 +860,8 @@ _geoserver_sync_env() {
     [[ -n "$v" ]] || { _env_put GEODATA_TULIS_PASSWORD "$(openssl rand -hex 24)"; ok "GEODATA_TULIS_PASSWORD dibuat di .env."; }
     v="$(_env_file_value .env PENGOLAH_API_KEY)"
     [[ -n "$v" ]] || { _env_put PENGOLAH_API_KEY "$(openssl rand -hex 32)"; ok "PENGOLAH_API_KEY dibuat di .env."; }
+    v="$(_env_file_value .env EDITOR_PETA_API_KEY)"
+    [[ -n "$v" ]] || { _env_put EDITOR_PETA_API_KEY "$(openssl rand -hex 32)"; ok "EDITOR_PETA_API_KEY dibuat di .env."; }
     v="$(_env_file_value .env GEOSERVER_PUBLIC_URL)"
     if [[ -z "$v" ]]; then
       local origin
@@ -869,6 +887,7 @@ _geoserver_sync_env() {
   export GEOSERVER_PUBLIC_URL="$(_env_file_value .env GEOSERVER_PUBLIC_URL)"
   export GEODATA_TULIS_PASSWORD="$(_env_file_value .env GEODATA_TULIS_PASSWORD)"
   export PENGOLAH_API_KEY="$(_env_file_value .env PENGOLAH_API_KEY)"
+  export EDITOR_PETA_API_KEY="$(_env_file_value .env EDITOR_PETA_API_KEY)"
   export GEOSERVER_JAVA_OPTS="$(_env_file_value .env GEOSERVER_JAVA_OPTS)"
 }
 
@@ -946,6 +965,7 @@ fn_geoserver_menu() {
   if _gs_enabled; then echo -e "  Status     : ${G}AKTIF${NC}"; else echo -e "  Status     : nonaktif"; fi
   echo "  Image      : $(_compose_image geoserver)"
   echo "  Pengolah   : $(_compose_image pengolah)"
+  echo "  Editor peta: $(_compose_image editor-peta)"
   echo "  URL publik : $(_env_file_value .env GEOSERVER_PUBLIC_URL)"
   echo -e "  ${DIM}Butuh ±1,5–2 GB RAM (GeoServer + pengolah data spasial). Publik hanya layanan OWS lewat nginx (/geoserver/);${NC}"
   echo -e "  ${DIM}UI web GeoServer lewat SSH tunnel ke 127.0.0.1:${PORT_GEOSERVER:-8600}.${NC}"
@@ -955,7 +975,7 @@ fn_geoserver_menu() {
     [[ "${_j,,}" == "y" ]] || return 0
     _env_put GEOSERVER_ENABLED false
     _geoserver_sync_env
-    docker compose --profile geoserver rm -sf geoserver pengolah >/dev/null 2>&1 && ok "Container GeoServer & pengolah dihentikan."
+    docker compose --profile geoserver rm -sf geoserver pengolah editor-peta >/dev/null 2>&1 && ok "Container GeoServer, pengolah & editor peta dihentikan."
     info "Menerapkan perubahan ke aplikasi..."
     docker compose up -d --no-deps app && ok "GeoServer bawaan dinonaktifkan."
   else
@@ -965,25 +985,148 @@ fn_geoserver_menu() {
     _env_put GEOSERVER_ENABLED true
     _geoserver_sync_env
     if ! docker image inspect "$(_compose_image geoserver)" &>/dev/null \
-       || ! docker image inspect "$(_compose_image pengolah)" &>/dev/null; then
+       || ! docker image inspect "$(_compose_image pengolah)" &>/dev/null        || ! docker image inspect "$(_compose_image editor-peta)" &>/dev/null; then
       local _gs_tar
       _gs_tar="$(ls geomdb-hub-*-geoserver.tar.gz 2>/dev/null | sort -rV | head -1)"
       if [[ -n "$_gs_tar" ]]; then
         info "Memuat image GeoServer dari ${_gs_tar}..."
         docker load < "$_gs_tar"
       else
-        info "Menarik image GeoServer & pengolah (sekali, ±650 MB)..."
-        docker compose pull geoserver pengolah || { err "Gagal pull image GeoServer/pengolah. Periksa internet, atau letakkan geomdb-hub-vX.Y.Z-geoserver.tar.gz (aset rilis) di folder ini."; return 0; }
+        info "Menarik image GeoServer, pengolah & editor peta (sekali, ±900 MB)..."
+        docker compose pull geoserver pengolah editor-peta || { err "Gagal pull image GeoServer/pengolah/editor peta. Periksa internet, atau letakkan geomdb-hub-vX.Y.Z-geoserver.tar.gz (aset rilis) di folder ini."; return 0; }
       fi
     fi
-    # migrate dulu: role penulis pengolah (geomdb_pengolah) dibuat di sana.
+    # migrate dulu: role penulis pengolah (geomdb_pengolah) & schema kerja editor peta dibuat di sana.
     info "Menyiapkan database data spasial..."
     docker compose up migrate || { err "Migrasi gagal: lihat log di atas."; return 0; }
-    docker compose up -d geoserver pengolah && ok "Container GeoServer & pengolah berjalan (GeoServer siap ±1–2 menit)."
+    docker compose up -d geoserver pengolah editor-peta && ok "Container GeoServer, pengolah & editor peta berjalan (GeoServer siap ±1–2 menit)."
     _gs_amankan_gwc
     info "Menerapkan konfigurasi ke aplikasi..."
     docker compose up -d --no-deps app \
       && ok "GeoServer bawaan aktif. Status penyiapan: menu admin «GeoServer Bawaan»."
+  fi
+}
+
+# ─── Terjemahan mesin isi halaman English (opsional, profile compose "terjemah") ─
+# LibreTranslate bawaan (docker/libretranslate, model id<->en di image) untuk ISI halaman publik /en: judul &
+# abstrak katalog, teks beranda, Panduan, FAQ, Standar. Teks antarmuka sudah dwibahasa tanpa layanan ini.
+LT_URL_BAWAAN="http://libretranslate:5000"
+
+_lt_enabled() {
+  [[ "$(_env_file_value .env TERJEMAH_ENABLED | tr -d ' \r' | tr '[:upper:]' '[:lower:]')" == "true" ]]
+}
+
+# Selaraskan .env dengan TERJEMAH_ENABLED (dipanggil sebelum container dijalankan):
+#   aktif    → LIBRETRANSLATE_URL diisi URL layanan bawaan bila kosong, "terjemah" ditambahkan ke COMPOSE_PROFILES.
+#   nonaktif → "terjemah" dicabut dari COMPOSE_PROFILES (container dihapus oleh --remove-orphans);
+#              LIBRETRANSLATE_URL dikosongkan HANYA bila menunjuk layanan bawaan (LibreTranslate lain dibiarkan).
+_terjemah_sync_env() {
+  [[ -f .env ]] || return 0
+  local profiles url
+  profiles="$(_env_file_value .env COMPOSE_PROFILES | tr -d ' \r')"
+  url="$(_env_file_value .env LIBRETRANSLATE_URL | tr -d ' \r')"
+  if _lt_enabled; then
+    [[ -n "$url" ]] || { _env_put LIBRETRANSLATE_URL "$LT_URL_BAWAAN"; url="$LT_URL_BAWAAN"; }
+    if [[ ",${profiles}," != *",terjemah,"* ]]; then
+      profiles="${profiles:+${profiles},}terjemah"
+      _env_put COMPOSE_PROFILES "$profiles"
+    fi
+  else
+    if [[ ",${profiles}," == *",terjemah,"* ]]; then
+      profiles="$(tr ',' '\n' <<< "$profiles" | { grep -vx 'terjemah' || true; } | paste -sd, -)"
+      _env_put COMPOSE_PROFILES "$profiles"
+    fi
+    if [[ "$url" == "$LT_URL_BAWAAN" ]]; then _env_put LIBRETRANSLATE_URL ""; url=""; fi
+  fi
+  export COMPOSE_PROFILES="$profiles"
+  export LIBRETRANSLATE_URL="$url"
+}
+
+# Kecukupan RAM sebelum LibreTranslate diaktifkan (±1 GB, bertambah per worker LIBRETRANSLATE_THREADS).
+_lt_cek_spesifikasi() {
+  local ram_mb _j
+  ram_mb=$(awk '/^MemTotal:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || true)
+  ram_mb=${ram_mb:-0}
+  echo "  Server     : RAM ${ram_mb} MB"
+  if (( ram_mb > 0 && ram_mb < 3072 )); then
+    err "RAM ${ram_mb} MB tidak cukup: terjemahan mesin butuh server minimal 3 GB (disarankan 4 GB ke atas)."
+    return 1
+  fi
+  if (( ram_mb > 0 && ram_mb < 4096 )); then
+    warn "RAM ${ram_mb} MB pas-pasan (disarankan 4 GB ke atas; +1,5–2 GB lagi bila GeoServer bawaan aktif)."
+    read -rp "  Tetap aktifkan? (y/N): " _j
+    [[ "${_j,,}" == "y" ]] || return 1
+  fi
+}
+
+# Siap = terjemahan sungguhan berhasil (healthcheck image menganggap sehat selama booting).
+_lt_tunggu_siap() {
+  local i
+  for i in $(seq 1 60); do
+    docker compose exec -T libretranslate ./venv/bin/python -c "import json, urllib.request as u; r = u.Request('http://localhost:5000/translate', method='POST', headers={'Content-Type': 'application/json'}, data=json.dumps({'q': 'Selamat pagi', 'source': 'id', 'target': 'en'}).encode()); print(json.load(u.urlopen(r, timeout=30))['translatedText'])" >/dev/null 2>&1 && return 0
+    sleep 3
+  done
+  return 1
+}
+
+# Menu l: aktifkan / nonaktifkan terjemahan mesin isi halaman English (LibreTranslate bawaan).
+# Batal → return 0: deploy.sh berjalan dengan set -e, status bukan nol dari menu akan menutup skrip.
+fn_terjemah_menu() {
+  [[ -f .env ]] || { err "Belum ada .env: jalankan menu 9 (Generate .env) dulu."; return 0; }
+  local img url _j
+  img="$(_compose_image libretranslate)"
+  url="$(_env_file_value .env LIBRETRANSLATE_URL)"
+  echo -e "\n${W}  Terjemahan mesin isi halaman English (LibreTranslate)${NC}"
+  echo "  ─────────────────────────────"
+  if _lt_enabled; then echo -e "  Status     : ${G}AKTIF${NC}"; else echo -e "  Status     : nonaktif"; fi
+  echo "  Image      : ${img}"
+  echo "  URL        : ${url:-(kosong)}"
+  echo -e "  ${DIM}Menerjemahkan ISI halaman /en (judul & abstrak katalog, beranda, Panduan, FAQ, Standar) dari teks${NC}"
+  echo -e "  ${DIM}Indonesia; teks antarmuka sudah dwibahasa tanpa layanan ini. Butuh ±1 GB RAM; tiap teks baru butuh${NC}"
+  echo -e "  ${DIM}beberapa detik CPU, lalu di-cache Redis 30 hari. Model id<->en sudah ada di image (tanpa unduhan).${NC}"
+  echo ""
+  if _lt_enabled; then
+    read -rp "  Nonaktifkan terjemahan mesin? (y/N): " _j
+    [[ "${_j,,}" == "y" ]] || return 0
+    _env_put TERJEMAH_ENABLED false
+    _terjemah_sync_env
+    docker compose --profile terjemah rm -sf libretranslate >/dev/null 2>&1 && ok "Container LibreTranslate dihentikan."
+    info "Menerapkan perubahan ke aplikasi..."
+    docker compose up -d --no-deps app && ok "Terjemahan mesin dinonaktifkan: halaman /en menampilkan isi Indonesia apa adanya."
+  else
+    if [[ -n "$url" && "$url" != "$LT_URL_BAWAAN" ]]; then
+      warn "LIBRETRANSLATE_URL sudah menunjuk LibreTranslate lain (${url}): layanan bawaan tidak diperlukan."
+      read -rp "  Tetap pakai layanan bawaan (URL itu diganti)? (y/N): " _j
+      [[ "${_j,,}" == "y" ]] || return 0
+      _env_put LIBRETRANSLATE_URL ""
+    else
+      read -rp "  Aktifkan terjemahan mesin? (y/N): " _j
+      [[ "${_j,,}" == "y" ]] || return 0
+    fi
+    _lt_cek_spesifikasi || { warn "Terjemahan mesin tidak diaktifkan."; return 0; }
+    _env_put TERJEMAH_ENABLED true
+    _terjemah_sync_env
+    if ! docker image inspect "$img" &>/dev/null; then
+      local _lt_tar
+      _lt_tar="$(ls geomdb-hub-*-terjemah.tar.gz 2>/dev/null | sort -rV | head -1)"
+      if [[ -n "$_lt_tar" ]]; then
+        info "Memuat image LibreTranslate dari ${_lt_tar}..."
+        docker load < "$_lt_tar"
+      else
+        info "Menarik image LibreTranslate (sekali, ±1 GB)..."
+        if ! docker compose pull libretranslate; then
+          err "Gagal pull image LibreTranslate. Periksa internet, atau letakkan geomdb-hub-vX.Y.Z-terjemah.tar.gz (aset rilis) di folder ini."
+          _env_put TERJEMAH_ENABLED false
+          _terjemah_sync_env
+          return 0
+        fi
+      fi
+    fi
+    docker compose up -d libretranslate || { err "Container LibreTranslate gagal dijalankan: docker compose logs libretranslate"; return 0; }
+    info "Menunggu LibreTranslate siap (memuat model, ±1 menit)..."
+    if _lt_tunggu_siap; then ok "LibreTranslate siap."; else warn "LibreTranslate belum menjawab; periksa: docker compose logs libretranslate"; fi
+    info "Menerapkan konfigurasi ke aplikasi..."
+    docker compose up -d --no-deps app && ok "Terjemahan mesin aktif. Coba buka halaman /en/dokumentasi/faq."
   fi
 }
 
@@ -1109,6 +1252,7 @@ fn_deploy() {
   load_env
   _selaraskan_bind_env
   _geoserver_sync_env
+  _terjemah_sync_env
 
   # Pilih cara instalasi image aplikasi
   _pick_install_method
@@ -2375,6 +2519,7 @@ fn_deploy_local() {
   load_env
   _selaraskan_bind_env
   _geoserver_sync_env
+  _terjemah_sync_env
 
   local port="${PORT_APP:-3000}"
   echo -e "\n${W}  Deploy Lokal${NC}: akses di ${C}http://localhost:${port}${NC}"
@@ -3948,8 +4093,8 @@ GEOPORTAL_NETWORK=${GEOPORTAL_NETWORK}
 # ─── GeoServer bawaan (opsional) ─────────────────────────────
 # Server peta milik geomdb-hub sendiri (WMS/WFS/WCS), butuh ±1–1,5 GB RAM.
 # Aktif/nonaktif lewat deploy.sh menu "g", menu itu sekaligus membuat
-# GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD, GEODATA_TULIS_PASSWORD & PENGOLAH_API_KEY
-# (pengolah data spasial), menyesuaikan GEOSERVER_JAVA_OPTS dengan RAM, mengisi GEOSERVER_PUBLIC_URL
+# GEOSERVER_ADMIN_PASSWORD, GEODATA_DB_PASSWORD, GEODATA_TULIS_PASSWORD, PENGOLAH_API_KEY
+# (pengolah data spasial) & EDITOR_PETA_API_KEY (editor peta Produk Data), menyesuaikan GEOSERVER_JAVA_OPTS dengan RAM, mengisi GEOSERVER_PUBLIC_URL
 # (origin aplikasi + /geoserver) dan COMPOSE_PROFILES=geoserver.
 GEOSERVER_ENABLED=false
 $( # Key opsional GeoServer: tidak dipancarkan saat generate (diisi menu "g"), tetapi
@@ -3960,10 +4105,30 @@ $( # Key opsional GeoServer: tidak dipancarkan saat generate (diisi menu "g"), t
    [[ -n "${GS_GEODATA_PASSWORD:-}" ]] && echo "GEODATA_DB_PASSWORD=${GS_GEODATA_PASSWORD}"
    [[ -n "${GS_TULIS_PASSWORD:-}" ]]   && echo "GEODATA_TULIS_PASSWORD=${GS_TULIS_PASSWORD}"
    [[ -n "${GS_PENGOLAH_KEY:-}" ]]     && echo "PENGOLAH_API_KEY=${GS_PENGOLAH_KEY}"
+   [[ -n "${GS_EDITOR_KEY:-}" ]]       && echo "EDITOR_PETA_API_KEY=${GS_EDITOR_KEY}"
+   # Batas Editor Peta (opsional): draf aktif per pengguna, umur draf (hari), umur sesi sementara (jam), layer per proyek.
+   [[ -n "${ED_DRAF_MAKS:-}" ]]        && echo "EDITOR_DRAF_MAKS=${ED_DRAF_MAKS}"
+   [[ -n "${ED_DRAF_HARI:-}" ]]        && echo "EDITOR_DRAF_HARI=${ED_DRAF_HARI}"
+   [[ -n "${ED_SESI_JAM:-}" ]]         && echo "EDITOR_SESI_JAM=${ED_SESI_JAM}"
+   [[ -n "${ED_LAYER_MAKS:-}" ]]       && echo "EDITOR_LAYER_MAKS=${ED_LAYER_MAKS}"
    [[ -n "${GS_JAVA_OPTS:-}" ]]        && echo "GEOSERVER_JAVA_OPTS=${GS_JAVA_OPTS}"
    [[ -n "${GS_PORT:-}" ]]             && echo "PORT_GEOSERVER=${GS_PORT}"
    [[ -n "${GS_CORS:-}" ]]             && echo "GEOSERVER_CORS_ORIGINS=${GS_CORS}"
    [[ -n "${GS_PROFILES:-}" ]]         && echo "COMPOSE_PROFILES=${GS_PROFILES}"
+   true )
+
+# ─── Terjemahan mesin isi halaman English (opsional) ─────────
+# LibreTranslate bawaan (model id<->en di image) untuk ISI halaman publik /en: judul & abstrak
+# katalog, teks beranda, Panduan, FAQ, Standar. Butuh ±1 GB RAM. Aktif/nonaktif lewat deploy.sh
+# menu "l" (mengisi LIBRETRANSLATE_URL & COMPOSE_PROFILES=terjemah). Untuk memakai server
+# LibreTranslate lain: biarkan TERJEMAH_ENABLED=false, isi LIBRETRANSLATE_URL (+ LIBRETRANSLATE_API_KEY).
+TERJEMAH_ENABLED=false
+$( # Key opsional terjemahan: tidak dipancarkan saat generate, tetapi dikenali Verifikasi .env.
+   [[ -n "${TJ_URL:-}" ]]       && echo "LIBRETRANSLATE_URL=${TJ_URL}"
+   [[ -n "${TJ_API_KEY:-}" ]]   && echo "LIBRETRANSLATE_API_KEY=${TJ_API_KEY}"
+   [[ -n "${TJ_THREADS:-}" ]]   && echo "LIBRETRANSLATE_THREADS=${TJ_THREADS}"
+   [[ -n "${TJ_MEM:-}" ]]       && echo "LIBRETRANSLATE_MEM_LIMIT=${TJ_MEM}"
+   [[ -n "${TJ_PORT:-}" ]]      && echo "PORT_LIBRETRANSLATE=${TJ_PORT}"
    true )
 
 # ─── ext-serv (Email + WhatsApp API) ─────────────────────────
@@ -4134,6 +4299,7 @@ fn_start_containers() {
   load_env
   _selaraskan_bind_env
   _geoserver_sync_env
+  _terjemah_sync_env
   echo -e "\n${W}  Start/Restart Containers${NC}: tanpa rebuild image"
   echo "  ─────────────────────────────"
   echo -e "  ${DIM}Gunakan menu ini jika container mati (server reboot, docker stop, dsb).${NC}"
@@ -5161,6 +5327,7 @@ main_menu() {
     echo "  │  k. Cek keamanan CSW (hanya baca)            │"
     echo "  │  8. Konfigurasi SSL                          │"
     echo "  │  g. GeoServer bawaan (aktif/nonaktif)        │"
+    echo "  │  l. Terjemahan isi /en (aktif/nonaktif)      │"
     echo "  │  b. Backup & Restore                         │"
     echo "  │  0. Keluar                                   │"
     echo "  └─────────────────────────────────────────────┘"
@@ -5184,6 +5351,7 @@ main_menu() {
       k|K) fn_cek_csw ;;
       8) fn_ssl_menu ;;
       g|G) fn_geoserver_menu ;;
+      l|L) fn_terjemah_menu ;;
       b|B) fn_backup_menu ;;
       0) echo -e "${G}  Sampai jumpa!${NC}\n"; exit 0 ;;
       *) warn "Pilihan tidak valid." ;;
