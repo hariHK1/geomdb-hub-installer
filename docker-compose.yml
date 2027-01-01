@@ -249,8 +249,10 @@ services:
   # Python FastAPI di atas GDAL & PostGIS (docker/editor-peta): layer kerja Produsen di schema editor_kerja
   # (tidak terbaca GeoServer), ubin MVT, tabel atribut, lalu "Simpan ke Produk Data" menyalin ke schema data.
   # Role penulis sama dengan pengolah. Tanpa port host: hanya app yang memanggilnya (EDITOR_PETA_API_KEY).
+  # Unduhan (GeoPackage, File Geodatabase, Shapefile, GeoJSON) ditulis ke volume unduhan_geodata, app
+  # membacanya hanya-baca untuk disajikan ke pengguna.
   editor-peta:
-    image: ghcr.io/harihk1/geomdb-hub-installer/editor-peta:0.7.0
+    image: ghcr.io/harihk1/geomdb-hub-installer/editor-peta:0.8.0
     container_name: geomdb_editor_peta
     profiles: ["geoserver"]
     restart: unless-stopped
@@ -275,6 +277,7 @@ services:
       EDITOR_BATAS_DETIK: ${EDITOR_BATAS_DETIK:-3600}
     volumes:
       - unggahan_geodata:/data/unggahan:ro
+      - unduhan_geodata:/data/unduhan
     depends_on:
       postgres:
         condition: service_healthy
@@ -363,6 +366,8 @@ services:
     volumes:
       # Unggahan data Paket Data (Tahap 1): ditulis per potongan oleh app, dibaca container pengolah.
       - unggahan_geodata:/data/unggahan
+      # Unduhan Editor Peta & katalog: ditulis container editor-peta, app hanya menyajikannya.
+      - unduhan_geodata:/data/unduhan:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
@@ -484,6 +489,7 @@ volumes:
   ext_serv_uploads:
   geoserver_data:
   unggahan_geodata:
+  unduhan_geodata:
   raster_geodata:
 
 networks:
